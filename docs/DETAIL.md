@@ -159,3 +159,14 @@ The server binds loopback only, requires the `x-dispatch-token` header on `/api/
 - On a host without `listConfigurableProviders()`, or when it throws, nothing is classified: no annotation, no exemption, and every route keeps the old pool scheduling.
 
 - **Invisible or unreachable tools surface as results.** A requested tool the Session does not list is reported in `tools_missing`; one it lists but cannot execute fails at call time and that error goes back to the worker.
+
+## UI theme and hardening
+
+- The page is restyled around a single token layer (`--bg/--panel/--line/--accent/--s*`): cooler neutral surface, one accent, a 4 px spacing ladder, and card elevation that only appears on hover. Model notes read as a quoted block with an accent rule. The save bar is a translucent sticky layer; focus rings, scrollbars, and reduced-motion handling are explicit. `#pool`, `#models`, `#settings`, and `#tools` deep-link into a tab. `ui/index.html` remains a single self-contained file with no network dependencies.
+- Store writes are serialized, use a unique temp file with fsync, and merge field-wise; an unparsable `store.json` is moved aside as `store.json.corrupt-<ts>.json` and reported on stderr instead of being replaced by defaults. Notes merge per model key, so two open pages cannot overwrite each other.
+- `PUT /api/pool` requires an array of at most 200 entries; a malformed body answers 400 instead of clearing the pool.
+- Origin checks compare the exact scheme/host/port of the running server; API failures return a generic 500 body with a request id.
+- The tool loop verifies every model-chosen tool name against the admitted list before execution, so a name outside `tools` is refused with an error tool result instead of being run.
+- The dispatch deadline also covers tool admission and execution; `max_steps`, `max_tokens`, and `timeout_ms` must be integers.
+- A relayed DSML stream that mixes complete and truncated calls recovers the trailing call; bare-string parameters are trimmed.
+- The notes editor keeps its draft across re-renders, disables the save button while a request is in flight, and rejects a refresh or page close with unsaved edits.

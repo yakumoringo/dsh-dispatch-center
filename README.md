@@ -1,268 +1,226 @@
-# dsh-dispatch-center
+<p align="center">
+  <img src="./icon.svg" width="96" alt="dsh-dispatch-center icon">
+</p>
 
-Send a prompt or a whole conversation to any provider/model route configured in DSH settings, manage the 模型号池 (model pool) that decides which station serves a model, and list the routes that are available.
+<h1 align="center">dsh-dispatch-center</h1>
 
-## Model notes
+<p align="center">
+  <strong>One dispatch center for your models.</strong>
+</p>
 
-Every model group in the 模型号池 page carries an **添加介绍** button. The note you
-write there ("good at long-form writing, medium speed, weak at short Q&A") is
-stored in `store.json` under `notes` and read back on three surfaces:
+<p align="center">
+  A DeepSeek Harness (DSH) plugin for model dispatch — with a local model pool UI and a ledger-backed Dispatcher session mode.
+</p>
 
-- the pool page shows a three-line preview under the model name;
-- `dispatch_catalog` returns it as `note` on each model, so an agent choosing a
-  route sees what each model is for;
-- `dispatch_model` attaches it to the result as `model_note` and repeats it at
-  the end of the rendered reply, so a caller reusing the result keeps the
-  operator's guidance in view.
+<p align="center">
+  <strong>English</strong> · <a href="./README.zh-CN.md">简体中文</a>
+</p>
 
-A note is capped at 2000 characters per model and 500 models; empty text deletes
-it. Notes are advisory only: they never change routing on their own.
+<p align="center">
+  <code>v0.20.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>187 tests</code>
+</p>
 
-## What it adds
+<p align="center">
+  <a href="#quick-start">Quick Start</a> · <a href="#model-pool">Model Pool</a> · <a href="#dispatcher-mode">Dispatcher Mode</a> · <a href="#tools-at-a-glance">Tools</a> · <a href="./docs/DETAIL.md">Technical Reference</a>
+</p>
 
-| Surface | Purpose |
-| --- | --- |
-| `dispatch_catalog` | Lists every configured provider route and the models it advertises. |
-| `dispatch_model` | Sends one prompt or a conversation to a chosen route and returns the reply, usage, and timing. `provider` is optional: without it the 模型号池 decides. |
-| `dispatch_ui_status` | Reports the Web UI URL and the pool it currently holds. |
-| `dispatch_open_ui` | Opens the 模型号池 page in the default browser. |
-| `dispatch_permissions` | Lists the tool presets a dispatch can request, with the exact tools each resolves to in this Session. |
-| Web UI | `http://127.0.0.1:8791/` — manage the pool by model, sort it by name, toggle stations, edit UI settings, and view or edit the models DSH's settings hold. |
+![The local Model Pool UI showing demo routes, model notes, price stars and latency probes](./docs/assets/screenshots/model-pool-overview.png)
 
-Every dispatch goes through `ctx.llm.stream()` on a hand-built request: it honours the route's endpoint, credential reference, retry policy, and model capability metadata from settings, but it is not an agent-loop request, so this Session's model-selection policy does not apply.
+<p align="center"><sub>The local Model Pool UI (demo data; interface shown in Chinese).</sub></p>
 
-## Dispatcher session mode
+## Manage your models. Dispatch your tasks.
 
-The package ships the **调度中心** mode from its [`center/`](center/README.md) subpath (`dsh-dispatch-center/center`): preset id `dispatcher`, roster order 5, declared by the same `dsh.bundle.patch` that mounts `dispatch` at the Host layer, so one `link:` dependency and one bundle entry cover both. A session opened in that mode is a dispatch hub — it splits a goal into verifiable tasks, sends each one through `dispatch_model`, and only reads, checks and reports. The delegation group (`tool-subagent`, `tool-subagent-fork`, `tool-workflow`) is deliberately **not** mounted, so `dispatch_model` is the single delegation path. The preset keeps bash/pwsh/fs because worker tool loops resolve against the session's visible tools (`ctx.tools.schemas(exec?.agent)`), so a session without write tools could only hand out `read` workers. `dispatch_*` tools are registered by this plugin at the Host layer and stay visible in every preset; the mode does not mount it a second time.
+In DeepSeek Harness, you can send one question to a chosen model — or let a model work through a task within explicit tool permissions and step limits.
 
-## Tool loop and permission presets
+`dsh-dispatch-center` brings model discovery, task dispatch, and local model-pool management into one plugin. When the job needs to be broken down, the built-in **Dispatcher Mode** turns the goal into a validated dispatch plan and tracks dispatch attempts and results in a local working ledger.
 
-`dispatch_model` can hand the worker a bounded tool loop instead of a single turn.
-Pass `tools` as a preset name, or as an explicit array of tool names, and the
-worker streams, calls those tools, reads their results, and continues until it
-answers or hits `max_steps` (default 8, max 8 — the cap was 16 before 0.20.0). The last round always runs
-without tools, so a worker that keeps asking for calls still has to reply, and a
-worker that never writes text returns its tool trace instead of an empty reply.
+- **See your options before dispatching.** Browse configured routes, models, and model notes with `dispatch_catalog`.
+- **Go from one request to a bounded tool-use loop.** Dispatch prompts or conversations with configurable inference settings, tool permissions, and step limits through `dispatch_model`.
+- **Manage your model pool locally.** Set station priorities, enable or disable routes, write model notes, rate prices, and measure time-to-first-token — all on `http://127.0.0.1:8791/`.
+- **Control outbound traffic.** Concurrency and RPM caps per station, with exponential cooldowns for HTTP 429 responses.
+- **Keep multi-task dispatch traceable.** Use the `dispatcher` session mode to draft and validate dispatch plans, record results, and reconcile completed work.
 
-| Preset | What the worker may call |
-| --- | --- |
-| `none` | Nothing; one plain reply, exactly the pre-loop behaviour. |
-| `read` | Inspection only: `read`, `grep`, `glob`, web fetch/search, status and job views. |
-| `write` | Inspection plus `write`, `edit`, `apply_patch`, shell commands and `job_kill`. |
-| `full` | Every tool this Session can see, except this plugin's own dispatch tools and `run_code`. |
+## How it works
 
-- A preset is only a tool allowlist: execution still runs through this Session's
-  own tool executor, so the sandbox mode and the approval policy decide what a
-  permitted tool may actually do. A denied call comes back to the worker as an
-  error result and the loop continues.
-- A requested tool the Session cannot see is skipped and reported in
-  `tools_missing`; `tools_used` lists what the loop actually had.
-- Calls are executed as one batch per round through `ctx.tools.execute()`, with
-  the dispatch's `AbortSignal`, so killing the background row also aborts a
-  running tool.
-- **Relayed DSML text** — some OpenAI-compatible relays forward DeepSeek's native `<|DSML| …>` tool syntax as plain text instead of structured `tool_calls`. The plugin recovers those calls from the text (`lib/dsml.js`), strips the markup from the reply, and runs the loop exactly as if the relay had translated them; the background row notes `▸ relayed DSML text recovered into tool calls`. A route that emits the markup still answers instead of returning protocol text.
-- **Failure reasons in the trace** — a failed call now shows its cause inline (`▸ read ✗ — unknown tool "read"`) instead of a bare cross, and the worker instruction requires tool names from the provided schemas, so a name the model invented is visible as an error rather than a silent dead end.
-- **Fresh admission per batch** — each tool batch asks for its own `ctx.tools.resolve()` admission and disposes it afterwards. One admission is single-use, so reusing it made a tool that ran in round one fail in round two with `unknown tool`.
-- `dispatch_permissions` reports each preset and the exact tool names it resolves
-  to right now, which is the quickest way to see whether a preset can reach a
-  given tool in this Session.
+![Architecture diagram: DSH sessions and Dispatcher Mode both call dispatch_model, which targets a configured provider/model route; the local Model Pool UI configures routes and limits](./docs/assets/diagrams/architecture.en.svg)
 
-### Global dispatch tool allowlist (introduced in 0.18.0)
+`dispatch_model` streams a hand-built request through DSH's provider-neutral LLM service. The route keeps its configured endpoint, credential reference, retry policy, and model capability metadata; it is not an agent-loop request, so the session's own model-selection policy does not apply.
 
-Set `toolAllow` (for example, `["read", "grep", "glob"]`) to cap which tools any dispatch may use. Set it via `PUT /api/settings` with a `toolAllow` array; `GET /api/state` returns the saved list. Plugin configuration `toolAllow` seeds an empty saved list on startup; to keep the cap disabled across reloads, remove that seed as well. An empty list imposes no extra restriction.
+When the host exposes its jobs service, every dispatch also registers one **background-job row** on the calling session, so long runs are visible, observable, and cancellable. With `tools` omitted or set to `"none"`, the call is a single plain turn. When tool use is enabled, it becomes a bounded tool-use loop whose final round runs without tools.
 
-Presets (`none`, `read`, `write`, `full`) are narrowed to the allowed tools. An explicit `tools` array containing a visible, non-forbidden tool outside the allowlist rejects the entire dispatch; invisible tools are skipped and forbidden tools are never admitted. The session sandbox and approval policy still apply. `dispatch_permissions` reports the allowlist and effective count per preset, and successful dispatches include `tools_allowlist` when the list is nonempty.
+## Quick Start
 
-## 模型号池 and priority
+### 1. Prepare your DSH environment
 
-The pool groups stations by **model**, not by site: one model can be served by several provider routes, and the order inside the group is the priority.
+`dsh-dispatch-center` is a DeepSeek Harness (DSH) plugin and runs inside the DSH host. Have this repository checked out locally, and make sure DSH has at least one usable `provider/model` route configured.
 
-- `dispatch_model` with `model` only walks that model's group top-down, skipping disabled stations, and uses the first station that actually advertises that model id. A pool row is a preference, not a promise: a station whose advertised list has no such model is passed over, and a station whose list cannot be read is tried only after every readable one.
-- With no matching pool entry (or no station that can serve it) it falls back to the first configured route that advertises the model.
-- An explicit `provider` always wins over the pool.
+### 2. Install the plugin
 
-The pool is stored at `~/.dsh/dsh-dispatch/store.json` and reloaded on startup, so ordering survives restarts without rewriting the profile.
+Choose either route.
 
-## Watching a dispatch as a background task
+**Option A — DSH Plugin Manager.** Use `install_bundle` and point the target at the absolute path of this repository's root:
 
-Every dispatch registers one **background-job row** on the calling Session — the
-same list a background `bash` command shows up in — through the runtime's `jobs`
-service (`ctx.jobs`). The harness writes the `job/registered` and `job/settled`
-events itself; the plugin never appends session events by hand, so a dispatch can
-never damage the stored session log.
-
-- Kind `dispatch`, label `provider / model · first ~60 characters of the request`.
-- Progress is published while the call waits and streams, the reply is appended to
-  the job output, and the row settles as `completed` (elapsed ms and reply length),
-  `failed` (the error text), or `killed`.
-- Killing the row aborts the in-flight request: the job's `cancel` aborts the same
-  `AbortSignal` the provider call is chained to.
-- When the host composes no `jobs` service the dispatch still runs; the result
-  reports `job_row: "no-jobs-service"` and no row appears.
-
-Earlier versions wrote a `subagent/catalog` row plus a seeded child Session. That
-path is gone on purpose: hand-written catalog events corrupted stored sessions (a
-duplicate child name is a hard `SessionFormatError` that refuses to load the whole
-session), and a dispatch was never a steerable child agent to begin with. Use
-`subagent` when you want a child that accepts messages.
-
-## Usage
-
-```json
-{ "provider": "zzz678", "model": "gpt-6.2-sol", "prompt": "Reply with exactly: pong" }
+```text
+/absolute/path/to/dsh-dispatch-center
 ```
 
-```json
-{ "model": "gpt-6.2-sol", "prompt": "Reply with exactly: pong" }
-```
-
-For a conversation, pass `messages` instead of `prompt` — oldest turn first:
+**Option B — Profile configuration.** Add the dependency and bundle entry to your profile's `package.json`, keeping existing dependencies and bundles:
 
 ```json
 {
-  "model": "gpt-6.2-sol",
-  "messages": [
-    { "role": "user", "content": "My name is Lin." },
-    { "role": "assistant", "content": "Noted, Lin." },
-    { "role": "user", "content": "What is my name? Answer with the name only." }
-  ]
+  "dependencies": {
+    "dsh-dispatch-center": "link:/absolute/path/to/dsh-dispatch-center"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": ["dsh-dispatch-center"]
+    }
+  }
 }
 ```
 
-`dispatch_model` parameters:
+Replace the example path with the actual repository root.
 
-- `model` — model id the route accepts (required).
-- `provider` — optional route id; omit to let the pool pick.
-- `prompt` — one user turn; or `messages` — the conversation, each entry `{ "role": "user" | "assistant", "content": "text" }`, where `content` may also be an array of `{ "type": "text", "text": "..." }` parts. Give one, never both.
-- `system`, `reasoning_effort`, `temperature`, `max_tokens`, `expect`, `timeout_ms` — all optional; `expect` reports `expect_matched`, `timeout_ms` defaults to 120000 and caps at 600000.
-- `tools`, `max_steps` — optional; `tools` is a preset (`none`, `read`, `write`, `full`) or an array of tool names, and `max_steps` (1–8, default 8) caps the loop. Without `tools` the call is one plain turn, as before.
+### 3. See what is available
 
-The result carries `provider`, `model`, `reply`, `finish_reason`, `elapsed_ms`, optional `usage`, and optional `expect_matched`. With a tool loop it also carries `steps`, `tool_calls`, `tools_used`, and `tools_missing`.
+Once the plugin is loaded, ask your agent in a DSH session:
 
-## Web UI
+> Use `dispatch_catalog` to list the available routes and models, including their model notes.
 
-The page starts with the plugin, on loopback only, and holds the page token in the served HTML.
+Open the local Model Pool with `dispatch_open_ui`, or check it with `dispatch_ui_status`. The default address is <http://127.0.0.1:8791/> (an occupied port falls back to a random free one for that run).
 
-- **号池** — add a model/station pair, drag a row inside its model group to raise or lower its priority, toggle a station off without deleting it, delete a row, then save. Nothing is written until 保存; 还原 drops unsaved edits. **按名称排序** switches the group order between the pool order and the model name (the pool itself keeps its order, so saving is unchanged; dragging is disabled in name order — switch back to 按优先级排序 to raise or lower a row).
-_(0.20.0)_ - **模型** — the same models DSH's 设置 → 模型 holds, without leaving the page. **按站点管理** groups the rows by route (station) instead of by model id; the search box filters by model id, display name, description, station or the 设置/目录 source. Each row carries its 设置/目录 source and lets you edit the display name and description (written back to the owning settings namespace, with the revision guard) or enable/disable it on the pool. Rows that only exist in the pool are shown as 目录 and can only be toggled. The tab loads from `GET /api/models` and saves through `PUT /api/models/entry`, so a settings change made in DSH shows up after 刷新. The editor pins the revision it opened on: if the same model was changed elsewhere meanwhile, saving answers 409 and the draft stays in the form instead of overwriting the other edit; a reload (刷新, a tab switch or a toggle) keeps an open editor and its draft, and a toggle during saving never discards text typed after the request started.
-- **设置** — auto-open the page at startup, and the preferred port. A port change is reported as `restartRequired` and takes effect on the next DSH start; an occupied port falls back to a random free one for the current run.
-- **工具库** — a read-only reference tab: every tool a dispatch can reach, grouped by job and searchable, each row carrying its arguments, a copy-ready example, and a caveat where one matters. The list ships in `ui/tool-library.js` and is served by `GET /api/tools`, so the tab needs no network and no model.
+### 4. Dispatch your first task
 
-Auto-open fires at most once per host process, so reloading the plugin does not stack tabs. Headless callers (tests, scripts) set `DSH_DISPATCH_NO_UI=1`, or pass `ui: false` in the plugin config, to skip the server entirely.
+Pick a provider/model pair from the catalog that is enabled in the Model Pool, then ask:
 
-Every `/api/*` call requires the `x-dispatch-token` header that the page was served with, and the server rejects foreign `Host`/`Origin` values, so another local page cannot read or rewrite the pool.
+> Use `dispatch_model` to send the following question to my selected model. Do not use tools. Return only the model's answer: Explain request rate limiting in three sentences.
 
-## Behavior and limits
+## From a single request to a dispatch plan
 
-- Errors are real tool failures: an unknown provider names the configured routes, a terminal `error` finish reports the provider failure code and message, a timeout and a session cancellation are reported separately.
-- The request carries no session history: it carries exactly the turns you pass. Tools are opt-in per call via `tools`, and a tool loop is bounded by `max_steps` with a tool-free final round.
-- The prompt and reply are visible in the session log, so the dispatched request stays reconstructable.
-- The model list is cached for 60 seconds and each listing is bounded to 8 seconds so one unreachable route cannot stall a dispatch.
-- No credentials are read or logged by this plugin; provider authentication stays with the provider adapter.
-- A requested tool that the Session lists but cannot actually execute (for example an alias only reachable through another path) fails at call time; that error goes back to the worker as a tool result instead of aborting the dispatch.
+**Get another model's perspective.** A plain `dispatch_model` call with `tools: "none"` — one prompt or a whole conversation, no session history attached.
 
+**Run a read-only analysis.** Check `dispatch_permissions` first, then dispatch with `tools: "read"`. The worker can inspect what this session can see, without being able to write.
 
-## Pool red line (0.14.1)
+**Let a model work through a task.** Pass `tools: "write"` (or an explicit array of tool names) and cap the loop with `max_steps`. Every tool call goes through this session's own executor, so the active sandbox and approval policy still apply.
 
-- A dispatch may only use a provider/model pair that is enabled on the 号池 page. Both auto-selection and an explicit `provider` go through `assertEnabledTarget`: a disabled entry, a pair that is not in the pool, and an empty pool all fail with a message naming the enabled targets and pointing at the pool page.
-- Auto-selection now considers every enabled pool entry that lists the model (not just the first row), skips cooling stations, and never falls back to routes outside the pool.
-- `dispatch_catalog` marks each advertised model with `enabled`; models that are not on the pool are labelled "[not enabled — pool page]" in the rendered list.
-- Subagent dispatch is unchanged otherwise: tools, presets, and `max_steps` still work for every enabled pair.
+**Coordinate related tasks.** Switch to the `dispatcher` session preset and let the scheduling loop produce a dispatch plan, run it, and reconcile the results.
 
-## Plugin-owned routes (0.17.0)
+```json
+{
+  "model": "nova-pro",
+  "prompt": "Read README.md and list its top-level sections. Do not edit anything.",
+  "tools": "read",
+  "max_steps": 4
+}
+```
 
-Some configured routes are carried by the pool itself (the host's built-in account
-transports, and pure-configuration providers that `llm-pi-ai` moves); others are
-registered by another plugin that ships its own transport, retry policy, account
-rotation and session-affinity routing. The pool owns the first kind and must not
-schedule the second, or the two limiters fight and a plugin that publishes no GUI
-catalog gets its model ids rejected.
+The result reports `provider`, `model`, `reply`, `finish_reason`, `elapsed_ms`, optional `usage` and `expect_matched`; a tool loop also reports `steps`, `tool_calls`, `tools_used`, and `tools_missing`. Ask your agent to call `dispatch_model` with the arguments above — the JSON describes the call; it is not a standalone CLI.
 
-The decision is made per route from `ctx.llm.listConfigurableProviders()`, first
-match wins:
+## Model Pool
 
-1. an explicit `routePolicy[provider]` override in `store.json`;
-2. `deepseek-official` / `deepseek-account` → **号池托管** (built-in account transport);
-3. `settingsNs` is a configuration carrier (`llm-pi-ai` and equivalents) → **号池托管**;
-4. `defaultBaseURL` is loopback (`127.0.0.1`, `localhost`, `[::1]`, `0.0.0.0`) → **插件自有** (the provider is a local shim the plugin owns);
-5. `settingsNs` carries a plugin marker (`dsh-connect-*`, or `workbuddy`/`trae`/`qoder`) → **插件自有**;
-6. anything else → **号池托管**. An unrecognised route is never guessed into an exemption.
+A model name is only part of the picture. Different stations and routes can have different prices, response characteristics, and limits. The local Model Pool UI (`http://127.0.0.1:8791/`, loopback only) gives you four tabs: **号池 (Pool)**, **模型 (Models)**, **设置 (Settings)**, and **工具库 (Tool Library)**.
 
-For a route classified **插件自有**, one dispatch:
+| Capability | Details |
+| --- | --- |
+| Stations and routes | Manage station/provider priorities per model; enable or disable routes |
+| Model notes | Up to 2,000 characters per model, for up to 500 models |
+| Pricing and latency | Per-station 1–5 star price ratings (higher = more expensive) and time-to-first-token probes |
+| Request limits | Concurrency 1–64 (default 2), RPM 1–6,000 (default 30 in a 60 s window) |
+| HTTP 429 cooldown | 60 s, doubling on consecutive limits, capped at 15 minutes |
+| Route source | Automatic, plugin-owned, or pool-managed |
 
-- does not call the pool's `throttle.acquire()`/`report()`, so no pool concurrency slot, RPM window or 429 cooldown applies — the plugin's adapter owns retries and cooling;
-- still passes the `AbortSignal`, so timeout and session cancellation cancel the call as before;
-- accepts the configured model id whether the adapter advertises an empty model list **or** a non-empty list that simply does not contain that id: the GUI catalog is a picker, and the host's core routing accepts unlisted model ids (a pool-owned route still refuses an id it does not advertise);
-- sends `sessionId` (the dispatch job row's id, or one stable id for the whole call) and `purpose: 'dispatch'`, so the plugin's internal routing and affinity see the dispatch;
-- still returns real failures unchanged — a 429 from the route reaches the caller exactly as before. Only the pool scheduler is waived, not the error.
-- a speed probe (the read-only latency box and 一键测速) follows the same rule: it skips `throttle.acquire()`/`report()` for a plugin-owned route and keeps them for a pool-owned one, so measuring something the dispatch already bypasses is not blocked by a pool cooldown.
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/assets/screenshots/model-pool-settings.png" alt="Model Pool settings tab: startup, network, outbound throttle, dispatch tool allowlist and store location">
+    </td>
+    <td width="50%">
+      <img src="./docs/assets/screenshots/model-pool-tools.png" alt="Model Pool tool library tab: searchable tool reference grouped by task">
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Settings — throttle, global tool allowlist, port</sub></td>
+    <td align="center"><sub>Tool Library — a searchable, offline reference</sub></td>
+  </tr>
+</table>
 
-The enabled red line is unchanged on purpose: a pair the 号池 page has disabled is still refused, whichever plugin owns it. Exemption means "the pool does not schedule it", not "the operator's disable switch stops working".
+- **Priority is a preference, not a promise.** With only `model`, dispatch walks that model's pool group top-down, skipping disabled stations, and uses the first station that actually advertises the id. An explicit `provider` overrides automatic station selection, but the provider/model pair must still be enabled in the Model Pool.
+- **Notes travel with the model.** The note you write appears on the pool page, comes back as `note` from `dispatch_catalog`, and is attached to `dispatch_model` results as `model_note`. Notes are advisory: they never change routing on their own.
+- **Plugin-owned routes stay exempt from the pool scheduler.** Some routes ship their own transport, retry policy, and account rotation. Their source can be corrected per row (自动 / 插件自有 / 号池托管), or forced through `routePolicy` in `store.json`.
+- **Pool state lives at `~/.dsh/dsh-dispatch/store.json`** and reloads at startup, so ordering and settings survive restarts without rewriting your profile.
 
-`purpose: 'dispatch'` is not a member the host declares in `LlmRequestPurposeMap`; the dispatch relies on the adapter being permissive about an unknown purpose string rather than on a host guarantee.
+The full rule set — model listing cache, plugin-owned routing, migration of legacy pricing rows, and every API endpoint — is in the [technical reference](./docs/DETAIL.md).
 
-`dispatch_catalog` annotates each route and each of its models with `route_owner`
-(`pool` / `plugin`), `owner_label` and — for a plugin-owned route — `owner_ns`;
-`dispatch_model` carries the same three fields on its result, and the pool page
-shows a 插件自有 badge plus a small source switch on such a row (see below).
+## Dispatcher Mode
 
-### Override and fallback
+When a job needs to be broken into multiple tasks, switch to the `dispatcher` session preset (selectable from the mode picker in a new DSH session).
 
-- `store.json` accepts `"routePolicy": { "<provider>": "pool" | "plugin" }`. It is
-  optional, empty by default, and sanitised on read: unknown keys and values other
-  than those two strings are dropped, so an older or hand-edited file still loads.
-- An override beats the automatic decision in both directions: force a plugin
-  route back onto the pool gate, or exempt a route the classifier kept.
-- Clear `routePolicy` (set it to `{}`) to return to the automatic decision, and
-  set a provider back to `"pool"` to restore the old behaviour for that one route.
-- On a host without `listConfigurableProviders()`, or one that throws when asked,
-  nothing is classified: no annotation is written and every route keeps the pool
-  scheduler — exactly the pre-0.17.0 behaviour.
-- A classification that lands wrong can be corrected in the UI without editing
-  `store.json` by hand: each pool row carries a 自动 / 插件自有 / 号池托管 selector,
-  which writes the same override through `PUT /api/route-owner`
-  (`{ provider, owner: "pool" | "plugin" | null }`; `null` deletes the override, so
-  the row returns to 自动). The endpoint uses the page token like every other write,
-  validates `provider` (non-empty string, ≤200 chars) and `owner`, merges only that
-  one key, and the row's badge updates as soon as the catalog refetches.
+![Dispatcher Mode flow: decompose, dispatch plan, validate, dispatch, record, reconcile, summarize; the working ledger lives under .dispatch-center/](./docs/assets/diagrams/dispatcher-flow.en.svg)
 
-## Per-station price tiers and speed probes (0.16.0)
+Dispatcher Mode turns a goal into a strict JSON **dispatch plan** of at most six tasks. After `center_validate` accepts it, tasks are delegated through `dispatch_model`, each attempt is recorded with `center_record`, gaps are found with `center_status`, and the session closes with an evidence-first summary.
 
-- Price tier and latency belong to a **station**, not a model: the same model id is often resold by stations of very different cost and speed. Each station row on the pool page therefore carries its own 1–5 star tier (higher stars = more expensive; clicking the current star clears it) and its own read-only speed box.
-- A probe on a **plugin-owned** route (see above) skips the pool throttle entirely; a probe on a pool-owned route waits for the permit and reports its verdict exactly as before.
-- Both tables are keyed by `provider/model` in `store.json` — `pricing: { "provider/model": 1..5 }` and `speed: { "provider/model": { ms, at } }`. The station is the key, so a sample no longer needs (and no longer stores) a separate `provider` field.
-- A 0.15.0 file keyed by model id still loads: a model-wide row is fanned out over every station that serves that model, which reproduces the old behaviour until the operator adjusts each station. A legacy speed row that carries its own `provider` named the station it was actually measured on, so it lands there alone; if that station is gone and the model has only one station left the row still applies, otherwise it is dropped rather than attributed to a host it never touched. Rows whose station no longer exists are dropped on the next write, so removing a station also removes its orphaned rating.
-- The speed box is deliberately not editable. Clicking it (or pressing Enter/Space while focused) probes **that station only** — one minimal request, a single-word answer, `maxTokens: 8` — and records time-to-first-token; the probe is abandoned after 30 s. A probe still waits for the station's throttle permit and reports its verdict through the same limiter the dispatch loop uses, so measuring does not bypass the concurrency and RPM limits.
-- 一键测速 in the pool toolbar walks every **enabled station** (not every model), one probe at a time, updating each box as it goes; failures are counted and the first error is surfaced in a toast.
-- Endpoints: `PUT /api/pricing` `{ provider, model, stars }`, `POST /api/speed-test` `{ provider, model }` and `PUT /api/route-owner` `{ provider, owner }`. An empty `provider` on pricing means "every station of that model" (a 0.15.0 page still open in a tab keeps working); a speed request without a station measures the first enabled one and stores the sample on the station the probe actually reached. Both merge one station key against the freshest store copy.
-- Invalid input is refused rather than coerced: stars outside 0..5 or non-integers answer 400, a key without both halves is dropped, speed samples must be 1..600000 ms, and a probe on a station that is not in the pool answers 400/502 with that reason instead of writing a row nothing can display.
+```text
+workspace/
+└── .dispatch-center/
+    ├── 总指挥.md
+    ├── 能力清单.md
+    ├── 派发单.md
+    └── runs/
+        └── <timestamp>/
+```
 
-## Outbound throttle (0.14.0)
+- **One delegation path.** The preset deliberately does not mount `tool-subagent`, `tool-subagent-fork`, or `tool-workflow`; every worker dispatch goes through `dispatch_model`.
+- **Workers get explicit permissions.** Each task asks for `read`, `write`, or `full`; the worker's tools are resolved against this session's visible tools.
+- **The ledger is local and inspectable.** `总指挥.md`, `能力清单.md`, `派发单.md`, and `runs/<timestamp>/` are plain Markdown/JSON files under the workspace ledger directory (`DSH_DISPATCH_CENTER_DIR` can override the root).
 
-- Every dispatch request now goes through a per-station gate in `lib/throttle.js`: concurrency is capped (default 2), and a 60-second sliding window caps requests per minute (default 30). Excess requests queue instead of firing; an aborted or cancelled dispatch leaves the queue immediately.
-- A rate-limit answer (HTTP 429, `rate limit`, `too many requests`, quota/TPM/RPM markers) starts a cooldown for that station: 60 s, doubling on consecutive limits, capped at 15 minutes. A cooldown is never shortened by a request that started earlier, and the next dispatch fails fast with the remaining seconds instead of re-hitting the endpoint.
-- Requests are classified and reported while the slot is still held, so the next queued request cannot slip through between a 429 and its cooldown.
-- Automatic station selection skips a cooling station when another candidate advertises the model; an explicitly requested provider still reports the cooldown.
-- `GET /api/state` returns the limits plus a live per-station snapshot (inflight, waiting, rpmUsed, coolingUntil); `PUT /api/settings` accepts `throttle: { concurrency, rpm }` and applies it without a restart. The settings tab exposes both numbers, and a cooling station shows a badge on the pool page.
-- The same http patch is used for both limits: values outside 1..64 (concurrency) or 1..6000 (rpm) are rejected with 400 and never partially written.
+[Read the Dispatcher guide (中文) →](./center/README.md)
 
-## UI theme (0.13.2)
+## Tools at a glance
 
-- The page is restyled around a single token layer (`--bg/--panel/--line/--accent/--s*`): cooler neutral surface, one accent, a 4 px spacing ladder, and card elevation that only appears on hover.
-- Model notes read as a quoted block with an accent rule, so a group's description scans before its station rows.
-- The save bar is a translucent sticky layer; focus rings, scrollbars, and reduced-motion handling are explicit.
-- `#pool`, `#settings`, and `#tools` deep-link into a tab, and switching tabs rewrites the hash so a refresh keeps the tab.
-- The palette in `ui/index.html` is the only edited surface: `ui/index.html` remains a single self-contained file with no network dependencies.
+| Tool | What it does |
+| --- | --- |
+| `dispatch_catalog` | Lists configured routes and models, including model notes and route owner annotations |
+| `dispatch_model` | Sends a prompt or conversation — optionally with a bounded tool loop — to a route |
+| `dispatch_permissions` | Shows the exact tool names the `read` / `write` / `full` presets resolve to in this session |
+| `dispatch_ui_status` | Reports the local Model Pool URL and the pool it currently holds |
+| `dispatch_open_ui` | Opens the Model Pool page in the default browser |
+| `center_prepare` | Opens a Dispatcher ledger run and records the goal and capability snapshot |
+| `center_validate` | Validates a dispatch plan's strict JSON structure |
+| `center_record` | Records one dispatched task attempt — success or failure |
+| `center_status` | Reconciles the ledger and reports gaps and the current run state |
 
-## Hardening (0.13.1)
+## Permissions and limits
 
-- Store writes are serialized, use a unique temp file with fsync, and merge field-wise; an unparsable `store.json` is moved aside as `store.json.corrupt-<ts>.json` and reported on stderr instead of being replaced by defaults. Notes merge per model key, so two open pages cannot overwrite each other.
-- `PUT /api/pool` requires an array of at most 200 entries; a malformed body answers 400 instead of clearing the pool.
-- Origin checks compare the exact scheme/host/port of the running server; API failures return a generic 500 body with a request id.
-- The tool loop verifies every model-chosen tool name against the admitted list before execution, so a name outside `tools` is refused with an error tool result instead of being run.
-- The dispatch deadline also covers tool admission and execution; `max_steps`, `max_tokens`, and `timeout_ms` must be integers.
-- A relayed DSML stream that mixes complete and truncated calls recovers the trailing call; bare-string parameters are trimmed.
-- The notes editor keeps its draft across re-renders, disables the save button while a request is in flight, and rejects a refresh or page close with unsaved edits.
+- **Tool presets** — `none` (plain reply), `read` (inspection only), `write` (inspection plus writes, patches, shell and `job_kill`), `full` (everything this session can see, except this plugin's dispatch tools and `run_code`). `max_steps` defaults to 8 and caps at 8; the final round is always tool-free.
+- **Allowlists narrow the loop** — a global `toolAllow` list caps what any dispatch may use; a preset is narrowed to it, and an explicit list requesting a disallowed visible tool rejects the whole call.
+- **Allowlist is not a sandbox** — execution still runs through this session's executor; sandbox mode, approval policy, and tool availability decide what actually happens.
+- **Honest boundary** — the plugin dispatches to configured model routes; available models, tool permissions, and execution capabilities depend on the DSH session and the selected provider.
+- **Local UI, remote inference** — the management UI is served only on loopback; model requests are still sent to the selected configured route.
+- **Provider credentials stay with the adapter** — the plugin does not read or log provider credentials; authentication is handled by the provider adapter.
+- **Enabled pairs only** — only provider/model pairs enabled on the Model Pool page may be dispatched; an explicit disabled or unlisted pair fails with the enabled targets named.
+- **Explicit context only** — no session history is attached; every call is independent, and a conversation is whatever `messages` you pass.
+
+## Documentation
+
+- [Technical reference (English)](./docs/DETAIL.md) — full behavior, endpoints, limits, and hardening notes
+- [技术参考（中文）](./docs/DETAIL.zh.md)
+- [调度中心指南（中文）](./center/README.md)
+- [Model notes and architecture details](./docs/DETAIL.md#model-notes)
+- [MIT License](./LICENSE)
+
+## Development and verification
+
+Requires Node.js (ESM). There is no build step and no runtime dependency beyond the DSH host.
+
+```bash
+# 187 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger
+node --test "test/*.test.mjs" "center/test/*.test.mjs"
+
+# Live acceptance (reads your local DSH profile and store read-only; writes temp dirs)
+node center/test/live/live-acceptance.mjs
+```
+
+The live acceptance script checks the real DSH profile link and preset wiring; run it after mounting this repository's `dsh-dispatch-center` package in a profile.
 
 ## License
 
