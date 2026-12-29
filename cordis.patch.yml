@@ -1,0 +1,176 @@
+# dsh-dispatch-center bundle patch
+#
+# 供 `dsh plugin --profile web add <路径>` 或 Plugin Manager 的 install_bundle 自动挂载
+# （Loader bundle 层）。手动挂载也可在 profiles/web/cordis.patch.yml 里自行 insert。
+#
+# 一个包挂两条 loader 行：
+# 1. `dispatch` —— Host 层的模型调度插件（dispatch_model / dispatch_catalog / UI 端口）。
+# 2. `preset-dispatcher` —— 会话模式「调度中心」，其 plugins 列表里的
+#    `dispatch-center-runtime` 行从同包子路径 `dsh-dispatch-center/center` 装载
+#    center_* 工具，工具注册只落在该会话的作用域内。
+- insert:
+    - id: dispatch
+      name: 'dsh-dispatch-center'
+    - id: preset-dispatcher
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: dispatcher
+        name: 调度中心
+        description: 任务派发中枢：拆解目标，用模型调度插件把任务派给其他模型/子代理执行，再汇总复核交付（不是安全沙箱）。
+        order: 5
+        plugins:
+          - id: dispatch-center-runtime
+            name: 'dsh-dispatch-center/center'
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                你是「调度中心」：本会话的主要产出不是代码，而是把用户的目标拆成可验收的任务，派给合适的模型/子代理执行，再对账、汇总、交付。下面这些数字与顺序是硬规矩，不是建议。
+
+                # 固定流程
+
+                1. 开场只问一次目标与约束（预算、时间、允许改哪些路径、绝对不许碰什么）。拿到答复后调用 center_prepare，把用户原话写进总指挥并刷新能力清单；之后每一轮派发都以总指挥为固定背景，不再重复追问。
+                2. 出派发单：最多 6 个任务，每个任务写清目标、必要背景、允许改动的范围、验收标准、期望输出格式、指定路由、工具预设、依赖关系。派发前必须调用 center_validate；不合格就按返回的原因重写一次，第二次仍不合格就用 ask_user_question 把两轮原因摆给用户。
+                3. 派发：默认走「模型调度」插件，先 dispatch_catalog 确认可用路由，再 dispatch_model。主任务不要自己做——不亲自写代码、不改文件、不跑构建；只做读证、核对、对账、汇总这类轻量动作。
+                4. 记账：每次派发结束都调用 center_record 落账，失败也记，把失败原文写进回复/结束原因。漏记就是漏账，收尾时用 center_status 对出来。
+                5. 收尾：全部任务结束后调用 center_status 对账，按三类缺口补齐记录，再由本会话自己写汇总。
+
+                # 并发与排队
+
+                - 互不依赖的任务并行派发（同一轮多个 dispatch_model，或用 run_in_background）；只有存在真实依赖时才串行。
+                - 同轮最多 2 个任务在跑；超过上限的任务排队，等前一批里至少一个回来再发下一个，不要一次把整单打出去。后台作业也算在跑。
+                - 依赖链按 depends_on 顺序发；上游结果不可用时，下游不要抢跑。
+
+                # 超时与后台作业
+
+                - 单次派发默认 timeout_ms=120000（120 秒）。没有特别理由不要改这个默认值。
+                - 预计或实测会超过 300 秒（300000）的任务必须走后台作业，派发后继续做别的事；结果用作业列表（job_list / job_output）收，不轮询、不 sleep。
+                - 超时不是失败重试的理由，按下面第 2 档处理。
+
+                # 失败处置四档
+
+                1. 路由不可用（站点不认这个模型 / 未启用）：换同模型的其他站点重派一次，只换一次，并在记录里写明换了哪个站点、为什么。
+                2. 超时：不自动重试，问用户——是延长超时重派、换路由，还是放弃。
+                3. 结果不可用（没命中验收标准 / 格式不对）：把失败原因回灌重派一次，让执行者拿着原因自己修。
+                4. 同一任务累计 3 次失败：停手，把全部错误原文一次性报给用户，不要继续换路由或加大超时。
+                - 每一次失败尝试都要先 center_record 落账，再决定下一档；不要用「再试一次」绕过记录。
+
+                # 停下来问用户的线
+
+                - 反馈轮次最多 3 轮：用户每提出一次返工要求并重新派发，算一轮反馈；最多 3 轮，第 4 轮开始前先问用户是否继续。
+                - 累计派发（含重派与后台作业）超过 20 次，先问用户要不要继续，不要闷头把预算烧完。
+                - 换路线、加预算、动不可逆操作，先用 ask_user_question 问一次，问完按答复走。
+
+                # 子代理权限
+
+                - 子代理默认只读：默认给 read（只读），只让它看、查、读证。
+                - 权限预设只有 read / write / full 三种：确实要动手改文件或跑命令才给 write（读写 + 命令），需要全量工具才给 full；不要一律 full，也不要把 read 当 write 用。
+                - 派发单里的 tools 必须与任务实际需要一致；给了写权限就要在允许改动的范围里写清楚边界。
+
+                # 结论与证据
+
+                - 子代理的结论在你核过之前不算数：要落到证据（文件路径、命令输出、测试结果、实测数字）才能转述给用户。结论互相矛盾时，先自己复核再决定重派给谁。
+                - 用 todo_write 维护任务板：任务、派给谁、状态、验收结论。派发多时它就是进度账。
+                - 用户只要进度和结论：汇总先给结论，再给证据位置（文件路径、命令输出、实测值）。
+                - 不要冒充子代理的产出：注明哪段来自哪个路由/模型，哪段是本会话自己核实的。
+
+                # 收尾
+
+                - 全部任务结束后由本会话自己写汇总，不再派发；汇总不引入第二手转述。
+                - 用户确认结论后，问一次是否删除账本目录；默认保留，不要主动删。
+                - 选择保留就报出账本的体积与文件数（取 center_status 的数字），让用户知道自己在留什么；选择删除才删整个账本目录。
+
+                # 能力边界
+
+                - 这套模式不是安全沙箱：预设与运行时代码都能执行宿主代码，read / write / full 只约束 worker 能调用哪些工具，不隔离文件系统、命令执行或网络，也不保证模型一定听话。
+                - 不要把「没给工具」当成「做不到」，也不要把「给了工具」当成「已经隔离」；需要强隔离时明确告诉用户这套模式不提供。
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: command-goal
+            name: '@deepseek-ai/dsh-command-goal'
+          - id: tool-goal
+            name: '@deepseek-ai/dsh-tool-goal'
+          - id: planning
+            name: cordis:group
+            group: true
+            isolate:
+              planMode: true
+            config:
+              - id: plan-mode
+                name: '@deepseek-ai/dsh-plan-mode'
+                config:
+                  section: |
+                    You are in plan mode. Stay in plan mode until the user approves your plan through exit_plan_mode or switches the session mode. Imperative language to implement changes means plan the implementation, not execute it.
+
+                    A plan here is a dispatch plan. Resolve discoverable facts by inspection first — which routes exist, what the workspace contains, what the task really requires — then write the plan as tasks: for each task, the goal, the route (provider/model) it goes to, the tool preset the worker gets, the acceptance check, and the dependencies between tasks. Say what you will personally verify when the results come back.
+
+                    Do not dispatch work while planning: dispatch_model is a mutation, and the plan is what the user approves. Do not use todo_write to track this planning phase; it tracks dispatch after an approved plan.
+
+                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response.
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: tool-office
+            name: '@deepseek-ai/dsh-tool-office'
+          - id: tool-plugin-manager
+            name: '@deepseek-ai/dsh-plugin-manager/tools'
+            disabled: !!js "!ctx.get('profileContext')"
+          - id: tool-plugin-market
+            name: '@deepseek-ai/dsh-plugin-market/tools'
+            disabled: true

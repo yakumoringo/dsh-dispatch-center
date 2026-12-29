@@ -1,0 +1,407 @@
+/**
+ * The 模型号池 Web UI: a loopback-only HTTP server owned by the plugin.
+ *
+ * The page is plain HTML served from disk, so editing it needs only a browser
+ * refresh. Every request is answered from this process, which is where the pool
+ * and the provider catalog already live.
+ */
+
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+
+import { normalizePool, stationKey } from '../pool.js'
+import { sanitizeToolAllow } from '../store.js'
+import { TOOL_LIBRARY } from './tool-library.js'
+
+const INDEX_PATH = fileURLToPath(new URL('./index.html', import.meta.url))
+const MAX_BODY_BYTES = 64 * 1024
+const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/
+
+/** Read a JSON request body, bounded so one client cannot exhaust memory. */
+async function readBody(req) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > MAX_BODY_BYTES) {
+      const error = new Error('request body is too large')
+      error.code = 'BODY_TOO_LARGE'
+      throw error
+    }
+    chunks.push(chunk)
+  }
+  const text = Buffer.concat(chunks).toString('utf8')
+  if (text.trim() === '') return {}
+  try {
+    return JSON.parse(text)
+  } catch {
+    const error = new Error('request body is not valid JSON')
+    error.code = 'BAD_JSON'
+    throw error
+  }
+}
+
+/** Send one JSON response. */
+function sendJson(res, status, value) {
+  const body = JSON.stringify(value)
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body),
+    'cache-control': 'no-store',
+  })
+  res.end(body)
+}
+
+/** Strict same-origin check: http scheme, loopback host, the running port. */
+function sameOrigin(origin, port) {
+  try {
+    const url = new URL(origin)
+    const loopback = url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '::1'
+    return url.protocol === 'http:' && loopback && url.port === String(port)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Start the UI server.
+ * @param options.store - the durable store (readStore/writeStore from store.js).
+ * @param options.state - the live pool state shared with the dispatch tool.
+ * @param options.catalog - async () => configured provider routes.
+ * @param options.models - the 模型 page service: { list, save } over DSH settings.
+ * @param options.preferredPort - requested port; falls back to any free port.
+ * @param options.throttle - outbound limiter, for the pool cooling view.
+ * @param options.speedTest - async ({ model, provider }) => { ms, provider };
+ *                             measures one round trip for the speed column.
+ */
+export async function startUiServer({ store, state, catalog, models, preferredPort, throttle, speedTest }) {
+  const token = randomBytes(16).toString('hex')
+  let port = 0
+
+  const server = createServer(async (req, res) => {
+    req.on('error', () => {})
+    res.on('error', () => {})
+    try {
+      const host = String(req.headers.host ?? '')
+      if (!LOOPBACK_HOST.test(host)) {
+        sendJson(res, 403, { error: 'loopback access only' })
+        return
+      }
+      const origin = req.headers.origin
+      if (typeof origin === 'string' && origin !== '' && !sameOrigin(origin, port)) {
+        sendJson(res, 403, { error: 'cross-origin request refused' })
+        return
+      }
+      const url = new URL(req.url ?? '/', `http://${host}`)
+      const route = url.pathname
+
+      if (route === '/' || route === '/index.html') {
+        if (req.method !== 'GET') return sendJson(res, 405, { error: 'method not allowed' })
+        const html = await readFile(INDEX_PATH, 'utf8')
+        const body = html.replaceAll('__DISPATCH_TOKEN__', token)
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'content-length': Buffer.byteLength(body),
+          'cache-control': 'no-store',
+        })
+        res.end(body)
+        return
+      }
+
+      if (route === '/favicon.ico' && req.method === 'GET') {
+        res.writeHead(204)
+        res.end()
+        return
+      }
+
+      if (route.startsWith('/api/')) {
+        if (req.headers['x-dispatch-token'] !== token) {
+          sendJson(res, 403, { error: 'missing or stale token; reload the page' })
+          return
+        }
+        if (route === '/api/state' && req.method === 'GET') {
+          const stored = await store.read()
+          sendJson(res, 200, {
+            port,
+            pool: state.entries,
+            settings: stored.ui,
+            notes: stored.notes,
+            pricing: stored.pricing,
+            speed: stored.speed,
+            throttle: stored.throttle,
+            routePolicy: stored.routePolicy ?? {},
+            toolAllow: stored.toolAllow ?? [],
+            throttleView: throttle?.viewAll() ?? {},
+          })
+          return
+        }
+        if (route === '/api/catalog' && req.method === 'GET') {
+          sendJson(res, 200, await catalog())
+          return
+        }
+        if (route === '/api/models' && req.method === 'GET') {
+          if (models === undefined || typeof models.list !== 'function') {
+            sendJson(res, 503, { error: '模型页需要 DSH 的设置服务（settings），这个宿主上没有' })
+            return
+          }
+          try {
+            sendJson(res, 200, await models.list())
+          } catch (error) {
+            sendJson(res, Number(error?.statusCode) || 500, { error: String(error?.message ?? error) })
+          }
+          return
+        }
+        if (route === '/api/models/entry' && req.method === 'PUT') {
+          if (models === undefined || typeof models.save !== 'function') {
+            sendJson(res, 503, { error: '模型页需要 DSH 的设置服务（settings），这个宿主上没有' })
+            return
+          }
+          const body = await readBody(req)
+          if (typeof body?.provider !== 'string' || body.provider.trim() === '') {
+            sendJson(res, 400, { error: 'provider must be a non-empty string' })
+            return
+          }
+          if (typeof body?.model !== 'string' || body.model.trim() === '') {
+            sendJson(res, 400, { error: 'model must be a non-empty string' })
+            return
+          }
+          if (body.name !== undefined && typeof body.name !== 'string') {
+            sendJson(res, 400, { error: 'name must be a string' })
+            return
+          }
+          if (body.description !== undefined && typeof body.description !== 'string') {
+            sendJson(res, 400, { error: 'description must be a string' })
+            return
+          }
+          if (body.revision !== undefined && !Number.isInteger(body.revision)) {
+            sendJson(res, 400, { error: 'revision must be an integer' })
+            return
+          }
+          try {
+            const saved = await models.save({
+              provider: body.provider,
+              model: body.model,
+              name: body.name,
+              description: body.description,
+              revision: body.revision,
+            })
+            sendJson(res, 200, saved)
+          } catch (error) {
+            const status = Number(error?.statusCode) || 500
+            if (status === 500) throw error
+            sendJson(res, status, { error: String(error?.message ?? error) })
+          }
+          return
+        }
+        if (route === '/api/tools' && req.method === 'GET') {
+          const count = TOOL_LIBRARY.reduce((sum, group) => sum + group.tools.length, 0)
+          sendJson(res, 200, { groups: TOOL_LIBRARY, count, generatedAt: new Date().toISOString() })
+          return
+        }
+        if (route === '/api/notes' && req.method === 'PUT') {
+          const body = await readBody(req)
+          const model = typeof body?.model === 'string' ? body.model.trim() : ''
+          if (model === '') {
+            sendJson(res, 400, { error: 'model must be a non-empty string' })
+            return
+          }
+          if (typeof body?.text !== 'string') {
+            sendJson(res, 400, { error: 'text must be a string' })
+            return
+          }
+          if (body.text.length > 2000) {
+            sendJson(res, 400, { error: 'text must be at most 2000 characters' })
+            return
+          }
+          const text = body.text.trim()
+          const saved = await store.updateNote(model, text === '' ? null : text)
+          sendJson(res, 200, { notes: saved.notes })
+          return
+        }
+        if (route === '/api/pricing' && req.method === 'PUT') {
+          const body = await readBody(req)
+          const model = typeof body?.model === 'string' ? body.model.trim() : ''
+          if (model === '') {
+            sendJson(res, 400, { error: 'model must be a non-empty string' })
+            return
+          }
+          const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
+          const stars = body?.stars
+          if (!(Number.isInteger(stars) && stars >= 0 && stars <= 5)) {
+            sendJson(res, 400, { error: 'stars must be an integer between 0 and 5' })
+            return
+          }
+          try {
+            const saved = await store.updatePricing({ provider, model }, stars)
+            sendJson(res, 200, { pricing: saved.pricing })
+          } catch (error) {
+            sendJson(res, 400, { error: String(error?.message ?? error) })
+          }
+          return
+        }
+        if (route === '/api/speed-test' && req.method === 'POST') {
+          const body = await readBody(req)
+          const model = typeof body?.model === 'string' ? body.model.trim() : ''
+          if (model === '') {
+            sendJson(res, 400, { error: 'model must be a non-empty string' })
+            return
+          }
+          if (typeof speedTest !== 'function') {
+            sendJson(res, 503, { error: 'speed test is unavailable in this host' })
+            return
+          }
+          const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
+          try {
+            const sample = await speedTest({ model, provider: provider === '' ? undefined : provider })
+            // A request without a station is measured on the first enabled one;
+            // the sample says which, so the write lands on that station only.
+            const station = provider !== '' ? provider : (typeof sample?.provider === 'string' ? sample.provider : '')
+            const saved = await store.updateSpeed({ provider: station, model }, sample)
+            sendJson(res, 200, { speed: saved.speed[stationKey(station, model)] ?? null, provider: station })
+          } catch (error) {
+            const reason = String(error?.message ?? error)
+            const station = provider !== '' ? provider : error?.provider
+            let cleanupError
+            if (typeof station === 'string' && station !== '') {
+              try {
+                await store.updateSpeed({ provider: station, model }, null)
+              } catch (failure) {
+                cleanupError = String(failure?.message ?? failure)
+              }
+            }
+            sendJson(res, 502, { error: reason, ...(cleanupError ? { cleanupError } : {}) })
+          }
+          return
+        }
+        if (route === '/api/route-owner' && req.method === 'PUT') {
+          const body = await readBody(req)
+          const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
+          if (provider === '') {
+            sendJson(res, 400, { error: 'provider must be a non-empty string' })
+            return
+          }
+          if (provider.length > 200) {
+            sendJson(res, 400, { error: 'provider must be at most 200 characters' })
+            return
+          }
+          const owner = body?.owner
+          if (!(owner === null || owner === undefined || owner === 'pool' || owner === 'plugin')) {
+            sendJson(res, 400, { error: 'owner must be "pool", "plugin" or null' })
+            return
+          }
+          try {
+            // null (or a missing owner) drops the override: no route-owner key is
+            // written at all, which leaves the automatic decision in charge.
+            const saved = await store.updateRouteOwner(provider, owner === undefined ? null : owner)
+            sendJson(res, 200, { routePolicy: saved.routePolicy ?? {} })
+          } catch (error) {
+            sendJson(res, 400, { error: String(error?.message ?? error) })
+          }
+          return
+        }
+        if (route === '/api/pool' && req.method === 'PUT') {
+          const body = await readBody(req)
+          if (!Array.isArray(body?.entries)) {
+            sendJson(res, 400, { error: 'entries must be an array' })
+            return
+          }
+          if (body.entries.length > 200) {
+            sendJson(res, 400, { error: 'entries must be at most 200 rows' })
+            return
+          }
+          const entries = normalizePool(body.entries)
+          await store.write({ pool: entries })
+          state.entries = entries
+          sendJson(res, 200, { pool: state.entries })
+          return
+        }
+        if (route === '/api/settings' && req.method === 'PUT') {
+          const body = await readBody(req)
+          const current = (await store.read()).ui
+          const autoOpen = typeof body?.autoOpen === 'boolean' ? body.autoOpen : current.autoOpen
+          const rawPort = body?.port
+          const wanted = rawPort === undefined ? undefined : Number(rawPort)
+          if (wanted !== undefined && !(Number.isInteger(wanted) && wanted >= 1024 && wanted <= 65535)) {
+            sendJson(res, 400, { error: 'port must be an integer between 1024 and 65535' })
+            return
+          }
+          const nextPort = wanted ?? current.port
+          let nextThrottle
+          if (body?.throttle !== undefined) {
+            const concurrency = body.throttle?.concurrency
+            const rpm = body.throttle?.rpm
+            if (!(Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 64)) {
+              sendJson(res, 400, { error: 'throttle.concurrency must be an integer between 1 and 64' })
+              return
+            }
+            if (!(Number.isInteger(rpm) && rpm >= 1 && rpm <= 6000)) {
+              sendJson(res, 400, { error: 'throttle.rpm must be an integer between 1 and 6000' })
+              return
+            }
+            nextThrottle = { concurrency, rpm }
+          }
+          const patch = { ui: { autoOpen, port: nextPort } }
+          if (nextThrottle !== undefined) patch.throttle = nextThrottle
+          if (body?.toolAllow !== undefined) {
+            if (!Array.isArray(body.toolAllow)) {
+              sendJson(res, 400, { error: 'toolAllow must be an array' })
+              return
+            }
+            patch.toolAllow = sanitizeToolAllow(body.toolAllow)
+          }
+          const next = await store.write(patch)
+          if (nextThrottle !== undefined && throttle !== undefined) throttle.setLimits(nextThrottle)
+          sendJson(res, 200, { settings: next.ui, throttle: next.throttle, toolAllow: next.toolAllow ?? [], restartRequired: nextPort !== port })
+          return
+        }
+        sendJson(res, 404, { error: `unknown route ${route}` })
+        return
+      }
+
+      sendJson(res, 404, { error: 'not found' })
+    } catch (error) {
+      const status = error?.code === 'BODY_TOO_LARGE' ? 413 : error?.code === 'BAD_JSON' ? 400 : 500
+      if (status === 500) {
+        const id = randomBytes(6).toString('hex')
+        console.error(`[dsh-dispatch] request failed (${id}):`, error)
+        if (!res.headersSent) sendJson(res, 500, { error: 'internal error', id })
+        return
+      }
+      if (!res.headersSent) sendJson(res, status, { error: String(error?.message ?? error) })
+    }
+  })
+
+  /** Listen once on the preferred port, then on any free port. */
+  const listen = (wanted) => new Promise((resolve, reject) => {
+    const onError = (error) => {
+      server.removeListener('listening', onListening)
+      reject(error)
+    }
+    const onListening = () => {
+      server.removeListener('error', onError)
+      resolve()
+    }
+    server.once('error', onError)
+    server.once('listening', onListening)
+    server.listen(wanted, '127.0.0.1')
+  })
+
+  const wanted = Number.isInteger(preferredPort) ? preferredPort : 0
+  try {
+    await listen(wanted)
+  } catch (error) {
+    if (error?.code !== 'EADDRINUSE' && error?.code !== 'EACCES') throw error
+    await listen(0)
+  }
+  port = server.address().port
+
+  return {
+    port,
+    url: `http://127.0.0.1:${port}/`,
+    async close() {
+      await new Promise((resolve) => server.close(() => resolve()))
+    },
+  }
+}

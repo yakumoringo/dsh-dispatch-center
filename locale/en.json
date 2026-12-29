@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Model dispatch",
+    "description": "Send prompts or multi-turn conversations to any provider or model route configured in settings, and manage the per-model station pool in a local page.",
+    "detail": "docs/DETAIL.md"
+  }
+}
