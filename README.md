@@ -263,3 +263,7 @@ shows a 插件自有 badge plus a small source switch on such a row (see below).
 - The dispatch deadline also covers tool admission and execution; `max_steps`, `max_tokens`, and `timeout_ms` must be integers.
 - A relayed DSML stream that mixes complete and truncated calls recovers the trailing call; bare-string parameters are trimmed.
 - The notes editor keeps its draft across re-renders, disables the save button while a request is in flight, and rejects a refresh or page close with unsaved edits.
+
+## License
+
+[MIT](./LICENSE) © 2026 yakumoringo

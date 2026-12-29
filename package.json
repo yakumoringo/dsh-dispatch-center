@@ -2,6 +2,7 @@
   "name": "dsh-dispatch-center",
   "version": "0.20.0",
   "private": true,
+  "license": "MIT",
   "description": "Dispatch to any configured provider/model route — one prompt, a conversation, or a bounded tool loop with permission presets — with a browser UI for managing the model pool. Also ships the 调度中心 session mode (center/ subpath) with its ledger tools.",
   "type": "module",
   "main": "index.js",
