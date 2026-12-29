@@ -116,14 +116,14 @@ function stationId(raw) {
 function toStationTable(raw, pool, accept) {
   const out = {}
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return out
+  const stationsInPool = normalizePool(pool)
   // An empty pool cannot say which stations still exist, so station keys are
   // left alone; a populated one is authoritative and orphaned rows go away.
   const known = new Set(
-    normalizePool(pool).map(entry => stationKey(entry.provider, entry.model)),
+    stationsInPool.map(entry => stationKey(entry.provider, entry.model)),
   )
   let count = 0
   for (const [key, value] of Object.entries(raw)) {
-    if (count >= 500) break
     const text = typeof key === 'string' ? key.trim() : ''
     if (text === '') continue
     const kept = accept(value)
@@ -131,10 +131,19 @@ function toStationTable(raw, pool, accept) {
     if (text.includes('/')) {
       const id = stationId(text)
       if (id === '') continue
-      if (known.size > 0 && !known.has(id)) continue
-      out[id] = kept
-      count += 1
-      continue
+      // A populated pool is authoritative for station keys. A key it does not
+      // know may still be a legacy model-wide row whose model id contains `/`
+      // (for example `meta/llama-3`), so fall through and try the legacy fan-out.
+      if (known.size === 0 || known.has(id)) {
+        // The cap stops new rows only: an explicit station row must still be
+        // able to overwrite a value an earlier legacy row fanned out to it.
+        if (out[id] === undefined) {
+          if (count >= 500) continue
+          count += 1
+        }
+        out[id] = kept
+        continue
+      }
     }
     // Legacy model-wide row: fan it out over that model's stations. A row that
     // carries its own `provider` (0.15.0 speed samples did) names the station
@@ -142,7 +151,7 @@ function toStationTable(raw, pool, accept) {
     // the model has exactly one station (it can only have come from there);
     // otherwise it is dropped, since an unnamed host's latency says nothing
     // about the stations here.
-    const stations = normalizePool(pool).filter(entry => entry.model === text)
+    const stations = stationsInPool.filter(entry => entry.model === text)
     const measured = typeof value?.provider === 'string' ? value.provider.trim() : ''
     let targets = stations
     if (measured !== '') {
@@ -150,6 +159,7 @@ function toStationTable(raw, pool, accept) {
       targets = named.length > 0 ? named : (stations.length === 1 ? stations : [])
     }
     for (const entry of targets) {
+      if (count >= 500) break
       const id = stationKey(entry.provider, entry.model)
       if (out[id] !== undefined) continue
       out[id] = kept
@@ -230,11 +240,20 @@ function serialized(work) {
  * baseline that the next save overwrites.
  */
 async function readCurrent() {
+  let text
   try {
-    const text = await readFile(storePath(), 'utf8')
-    return withDefaults(JSON.parse(text))
+    text = await readFile(storePath(), 'utf8')
   } catch (error) {
     if (error?.code === 'ENOENT') return defaults()
+    // Only unreadable content is quarantined. A filesystem error (EISDIR,
+    // EACCES, EBUSY…) says nothing about the stored JSON, and moving the file
+    // aside would let the next save replace good settings with defaults.
+    throw error
+  }
+  try {
+    return withDefaults(JSON.parse(text))
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
     const backup = `${storePath()}.corrupt-${Date.now()}.json`
     await rename(storePath(), backup).catch(() => {})
     console.warn(`[dsh-dispatch] unreadable store moved to ${backup}: ${error?.message ?? error}`)

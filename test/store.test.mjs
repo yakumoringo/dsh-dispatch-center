@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -69,4 +69,54 @@ test('routePolicy defaults to empty, drops invalid rows, and keeps an old file r
   await writeStore({ notes: { m: 'new' } })
   state = await readStore()
   assert.deepEqual(state.routePolicy, { a: 'plugin', b: 'pool' })
+})
+
+test('legacy rows whose model id contains a slash still fan out over that model', async () => {
+  const { sanitizePricing, sanitizeSpeed } = await import('../store.js')
+  const pool = [
+    { provider: 'p1', model: 'meta/llama-3' },
+    { provider: 'p2', model: 'meta/llama-3' },
+  ]
+  assert.deepEqual(sanitizePricing({ 'meta/llama-3': 4 }, pool), {
+    'p1/meta/llama-3': 4,
+    'p2/meta/llama-3': 4,
+  })
+  assert.deepEqual(sanitizeSpeed({ 'meta/llama-3': { ms: 900 } }, pool), {
+    'p1/meta/llama-3': { ms: 900 },
+    'p2/meta/llama-3': { ms: 900 },
+  })
+  // A real station key wins over a legacy model-wide row for the same target.
+  assert.deepEqual(sanitizePricing({ 'p1/meta/llama-3': 2, 'meta/llama-3': 4 }, pool), {
+    'p1/meta/llama-3': 2,
+    'p2/meta/llama-3': 4,
+  })
+})
+
+test('the 500-row cap also holds when legacy rows fan out', async () => {
+  const { sanitizePricing } = await import('../store.js')
+  const pool = Array.from({ length: 520 }, (_, index) => ({ provider: `p${index}`, model: 'm' }))
+  assert.equal(Object.keys(sanitizePricing({ m: 3 }, pool)).length, 500)
+})
+
+test('an explicit station row still overwrites a legacy fan-out at the 500-row cap', async () => {
+  const { sanitizePricing } = await import('../store.js')
+  const pool = Array.from({ length: 500 }, (_, index) => ({ provider: `p${index}`, model: 'm' }))
+  const out = sanitizePricing({ m: 3, 'p1/m': 5 }, pool)
+  assert.equal(Object.keys(out).length, 500)
+  assert.equal(out['p1/m'], 5)
+  assert.equal(out['p2/m'], 3)
+})
+
+test('a read error that is not bad JSON is rethrown without moving the store', async () => {
+  const { dir, file } = await scratchStore()
+  // The store path is a directory: readFile fails with EISDIR. That says
+  // nothing about the stored JSON, so it must not be quarantined as corrupt
+  // (which would move it aside and let the next save write defaults).
+  await mkdir(file)
+  await writeFile(path.join(file, 'keep.txt'), 'precious', 'utf8')
+  const { readStore, writeStore } = await import('../store.js')
+  await assert.rejects(readStore(), (error) => error?.code === 'EISDIR')
+  await assert.rejects(writeStore({ notes: { m: 'x' } }), (error) => error?.code === 'EISDIR')
+  assert.deepEqual(await readdir(dir), ['store.json'])
+  assert.equal(await readFile(path.join(file, 'keep.txt'), 'utf8'), 'precious')
 })

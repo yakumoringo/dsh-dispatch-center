@@ -347,3 +347,33 @@ test('endRun 只把 ENOENT 当无事发生，其它错误照抛不吞', async ()
   await assert.rejects(() => endRun({ root }), (error) => error?.code !== 'ENOENT')
   assert.equal(await pointerExists(run), true)
 })
+
+test('验收判定以冒号前的结论标签为准，否定结论不会被「通过」「成功」二字误判', async () => {
+  const cases = [
+    ['通过：此前失败的用例已修复，重新验收通过', 'pass'],
+    ['通过验收：所有断言通过，之前失败的用例已修好', 'pass'],
+    ['无法通过：缺少必要字段', 'fail'],
+    ['没有通过：结果不符', 'fail'],
+    ['未成功：输出为空', 'fail'],
+    ['部分通过：3 项里 2 项达标', 'unknown'],
+    ['未完全通过：仍有两个阻塞项', 'fail'],
+    ['不完全通过：核心功能尚未验收', 'fail'],
+    ['未完全通过验收：需补测', 'fail'],
+    ['无法完成：缺少必要条件', 'fail'],
+    ['是否通过：等待确认', 'unknown'],
+    ['通过与否待定：等待复核', 'unknown'],
+    ['完成度 80%：还差两项', 'unknown'],
+    ['没通过：验收失败', 'fail'],
+    ['没有完成：任务中断', 'fail'],
+    ['未能成功：执行异常', 'fail'],
+    ['未能达标：指标不足', 'fail'],
+    ['未完全完成：仍有遗漏', 'fail'],
+    ['不合格：缺少必要字段', 'fail'],
+  ]
+  for (const [acceptance, expected] of cases) {
+    const workspace = await tempWorkspace()
+    await setupRun(workspace, [task()])
+    const result = await makeTool().execute({ ...recordArgs({ acceptance }), workspace }, {})
+    assert.equal(result.verdict, expected, acceptance)
+  }
+})

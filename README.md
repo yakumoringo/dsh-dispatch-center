@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <code>v0.20.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>187 tests</code>
+  <code>v0.20.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>206 tests</code>
 </p>
 
 <p align="center">
@@ -213,7 +213,7 @@ workspace/
 Requires Node.js (ESM). There is no build step and no runtime dependency beyond the DSH host.
 
 ```bash
-# 187 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger
+# 206 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger
 node --test "test/*.test.mjs" "center/test/*.test.mjs"
 
 # Live acceptance (reads your local DSH profile and store read-only; writes temp dirs)

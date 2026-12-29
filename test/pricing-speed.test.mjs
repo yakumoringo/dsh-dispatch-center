@@ -220,6 +220,27 @@ test('speed test is refused when the host provides no probe', async () => {
   })
 })
 
+test('two parallel speed tests of the same model are serialized', async () => {
+  let active = 0
+  let peak = 0
+  await withServer(async ({ call }) => {
+    const responses = await Promise.all([
+      call('/api/speed-test', { method: 'POST', body: JSON.stringify({ provider: 'p1', model: 'model-a' }) }),
+      call('/api/speed-test', { method: 'POST', body: JSON.stringify({ provider: 'p2', model: 'model-a' }) }),
+    ])
+    assert.deepEqual(responses.map(response => response.status), [200, 200])
+    assert.equal(peak, 1, 'same-model probes must not overlap')
+  }, {
+    speedTest: async ({ provider }) => {
+      active += 1
+      peak = Math.max(peak, active)
+      await new Promise(resolve => setTimeout(resolve, 20))
+      active -= 1
+      return { ms: 100, provider }
+    },
+  })
+})
+
 test('sanitizeSpeed resolves a legacy row to the station it measured', () => {
   const pool = [{ provider: 'p1', model: 'model-a' }, { provider: 'p2', model: 'model-a' }]
   // The row names p2, so only p2 gets it — not the sibling it never touched.

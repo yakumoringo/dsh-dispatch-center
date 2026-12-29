@@ -79,6 +79,22 @@ function sameOrigin(origin, port) {
 export async function startUiServer({ store, state, catalog, models, preferredPort, throttle, speedTest }) {
   const token = randomBytes(16).toString('hex')
   let port = 0
+  /**
+   * One speed probe at a time per model. Two tabs (or a batch plus a manual
+   * click) must not race: an older failed probe would otherwise delete the
+   * newer successful sample on the same station.
+   */
+  const speedChains = new Map()
+  const serializeSpeed = (model, work) => {
+    const previous = speedChains.get(model) ?? Promise.resolve()
+    const run = previous.then(work, work)
+    const tail = run.then(() => undefined, () => undefined)
+    speedChains.set(model, tail)
+    void tail.then(() => {
+      if (speedChains.get(model) === tail) speedChains.delete(model)
+    })
+    return run
+  }
 
   const server = createServer(async (req, res) => {
     req.on('error', () => {})
@@ -253,26 +269,29 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
             return
           }
           const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
-          try {
-            const sample = await speedTest({ model, provider: provider === '' ? undefined : provider })
-            // A request without a station is measured on the first enabled one;
-            // the sample says which, so the write lands on that station only.
-            const station = provider !== '' ? provider : (typeof sample?.provider === 'string' ? sample.provider : '')
-            const saved = await store.updateSpeed({ provider: station, model }, sample)
-            sendJson(res, 200, { speed: saved.speed[stationKey(station, model)] ?? null, provider: station })
-          } catch (error) {
-            const reason = String(error?.message ?? error)
-            const station = provider !== '' ? provider : error?.provider
-            let cleanupError
-            if (typeof station === 'string' && station !== '') {
-              try {
-                await store.updateSpeed({ provider: station, model }, null)
-              } catch (failure) {
-                cleanupError = String(failure?.message ?? failure)
+          const result = await serializeSpeed(model, async () => {
+            try {
+              const sample = await speedTest({ model, provider: provider === '' ? undefined : provider })
+              // A request without a station is measured on the first enabled one;
+              // the sample says which, so the write lands on that station only.
+              const station = provider !== '' ? provider : (typeof sample?.provider === 'string' ? sample.provider : '')
+              const saved = await store.updateSpeed({ provider: station, model }, sample)
+              return { status: 200, body: { speed: saved.speed[stationKey(station, model)] ?? null, provider: station } }
+            } catch (error) {
+              const reason = String(error?.message ?? error)
+              const station = provider !== '' ? provider : error?.provider
+              let cleanupError
+              if (typeof station === 'string' && station !== '') {
+                try {
+                  await store.updateSpeed({ provider: station, model }, null)
+                } catch (failure) {
+                  cleanupError = String(failure?.message ?? failure)
+                }
               }
+              return { status: 502, body: { error: reason, ...(cleanupError ? { cleanupError } : {}) } }
             }
-            sendJson(res, 502, { error: reason, ...(cleanupError ? { cleanupError } : {}) })
-          }
+          })
+          sendJson(res, result.status, result.body)
           return
         }
         if (route === '/api/route-owner' && req.method === 'PUT') {

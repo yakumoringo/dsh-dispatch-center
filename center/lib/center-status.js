@@ -357,18 +357,30 @@ export function createCenterStatusTool(_ctx, settings = {}) {
       let baseline = BASELINE_NONE
       let planPath = null
       let plan = null
+      let brokenPlans = 0
       for (const candidate of candidates) {
         const found = await readPlanAt(candidate.path)
         if (!found) continue
+        if (found.error) {
+          // A plan file that exists but cannot be parsed is not a valid
+          // baseline: reporting it as "0 tasks" would hide every gap. Try the
+          // next candidate (the ledger-top plan), else report no baseline.
+          warnings.push(found.error)
+          brokenPlans += 1
+          continue
+        }
         baseline = candidate.baseline
         planPath = candidate.path
         plan = found.plan
-        if (found.error) warnings.push(found.error)
         break
       }
 
       if (baseline === BASELINE_NONE) {
-        notes.push('账本里没有可用的派发单（本轮目录与账本顶层都没有 派发单.md），无基准可对账，缺口无法计算。')
+        notes.push(
+          brokenPlans > 0
+            ? '账本里找到了派发单.md 但无法解析（见告警），无基准可对账，缺口无法计算。'
+            : '账本里没有可用的派发单（本轮目录与账本顶层都没有 派发单.md），无基准可对账，缺口无法计算。',
+        )
       } else if (baseline === BASELINE_TOP) {
         notes.push(
           run

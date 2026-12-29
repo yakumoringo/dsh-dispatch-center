@@ -245,11 +245,31 @@ function fenced(text, language = '') {
   return `${fence}${language}\n${body}\n${fence}`
 }
 
+// One vocabulary for both the label and the fallback, checked fail → unknown →
+// pass so the two paths can never drift apart. The unknown pattern runs before
+// the pass pattern: "是否通过" must not read as a pass. Fail covers a negation
+// ("未/没/不/无法/没能", optionally 能/曾/完全/获/顺利) directly before the result
+// word, so 没通过, 没有完成, 未能成功, 未能达标, 未完全完成 and 不完全通过 all fail.
+const FAIL_VERDICT = /(?:未|没(?:有)?|不|无法|没能)(?:能|曾|完全|获|顺利)?(?:通过|完成|达标|达成|成功|合格|及格|满足|符合)|失败/
+const UNKNOWN_VERDICT = /部分通过|部分完成|待复核|待判定|待定|是否通过|通过与否|完成度|通过率|成功率|完成率/
+const PASS_VERDICT = /通过|成功|达标|完成/
+
 function verdictOf(value) {
   const text = textOf(value)
-  if (/未通过|不通过|未达标|失败|未完成/.test(text)) return 'fail'
-  if (/部分通过|部分完成|待复核|待判定/.test(text)) return 'unknown'
-  if (/通过|成功|达标|完成/.test(text)) return 'pass'
+  if (text === '') return 'unknown'
+  // The documented format starts with the conclusion label (`通过：…` /
+  // `未通过：…`). Read the short label before the first colon on its own, so the
+  // explanation after it cannot overturn the verdict: "通过：已修复此前失败的用例"
+  // is a pass even though the body mentions a failure. A label that names the
+  // verdict is authoritative; a merely descriptive label ("验收结论：…") falls
+  // back to the full text.
+  const label = text.match(/^([^:：\n]{1,12})[:：]/)?.[1]?.trim() ?? ''
+  const sources = label === '' ? [text] : [label, text]
+  for (const source of sources) {
+    if (FAIL_VERDICT.test(source)) return 'fail'
+    if (UNKNOWN_VERDICT.test(source)) return 'unknown'
+    if (PASS_VERDICT.test(source)) return 'pass'
+  }
   return 'unknown'
 }
 
@@ -297,12 +317,18 @@ function toolsCell(names) {
  */
 export function extractPlanRaw(markdown) {
   const heading = '## 派发单原文（JSON）'
-  const at = String(markdown ?? '').indexOf(heading)
-  if (at < 0) return ''
-  const lines = String(markdown).slice(at + heading.length).split(/\r?\n/)
+  const lines = String(markdown ?? '').split(/\r?\n/)
+  // The heading must stand on its own line, and the rendered plan is always
+  // the last such heading: a task's goal/context may quote an earlier example
+  // of this section, and the raw JSON may mention the heading inside a string.
+  let headingAt = -1
+  for (let index = 0; index < lines.length; index += 1) {
+    if (lines[index].trim() === heading) headingAt = index
+  }
+  if (headingAt < 0) return ''
   let start = -1
   let fence = ''
-  for (let index = 0; index < lines.length; index += 1) {
+  for (let index = headingAt + 1; index < lines.length; index += 1) {
     const match = lines[index].match(/^\s*(`{3,})json\s*$/)
     if (match) {
       start = index + 1

@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <code>v0.20.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>187 个测试</code>
+  <code>v0.20.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>206 个测试</code>
 </p>
 
 <p align="center">
@@ -213,7 +213,7 @@ workspace/
 需要 Node.js（ESM）。没有构建步骤，除 DSH host 外没有运行时依赖。
 
 ```bash
-# 187 个单元测试：存储、号池、限流、路由归属、UI 服务、调度账本
+# 206 个单元测试：存储、号池、限流、路由归属、UI 服务、调度账本
 node --test "test/*.test.mjs" "center/test/*.test.mjs"
 
 # 真实环境验收（只读本机 DSH profile 与 store；写入仅限临时目录）

@@ -1174,7 +1174,14 @@ async function api(path, options = {}) {
     headers: { 'content-type': 'application/json', 'x-dispatch-token': TOKEN, ...(options.headers || {}) },
   })
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`)
+  if (!response.ok) {
+    const failure = new Error(data.error || `HTTP ${response.status}`)
+    // Only a server response proves what the store now holds; a network error
+    // leaves the previous local sample alone until the next refresh reconciles.
+    failure.status = response.status
+    if (data.cleanupError !== undefined) failure.cleanupError = data.cleanupError
+    throw failure
+  }
   return data
 }
 
@@ -1378,7 +1385,7 @@ async function setPrice(entry, stars) {
 
 async function testSpeed(entry) {
   const key = stationOf(entry)
-  if (state.speedTesting[key] === true) return
+  if (state.speedTesting[key] === true || state.speedAllRunning === true) return
   state.speedTesting[key] = true
   renderPool()
   try {
@@ -1389,6 +1396,10 @@ async function testSpeed(entry) {
     if (data.speed) state.speed[key] = data.speed
     toast(`${providerLabel(entry.provider)} · ${modelName(entry.model)} 首字 ${formatMs(state.speed[key]?.ms)}`)
   } catch (error) {
+    // A failed probe removes this station's previous sample on the server, so
+    // the box must not keep showing the value that is no longer stored. Only a
+    // 502 that did not report a cleanup failure proves the server dropped it.
+    if (error.status === 502 && error.cleanupError === undefined) delete state.speed[key]
     toast(`测速失败（${providerLabel(entry.provider)}）：${error.message}`, true)
   } finally {
     delete state.speedTesting[key]
@@ -1426,6 +1437,7 @@ async function runAllSpeed() {
       })
       if (data.speed) state.speed[key] = data.speed
     } catch (error) {
+      if (error.status === 502 && error.cleanupError === undefined) delete state.speed[key]
       failures.push(`${label}: ${error.message}`)
     } finally {
       delete state.speedTesting[key]

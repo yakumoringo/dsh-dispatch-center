@@ -31,6 +31,7 @@ import { createThrottle, ThrottleCoolingError } from './lib/throttle.js'
 import { readStore, sanitizeNotes, sanitizeRoutePolicy, sanitizeToolAllow, updateNote, updatePricing, updateRouteOwner, updateSpeed, writeStore, storePath } from './store.js'
 import { startUiServer } from './ui/server.js'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 
 /** Per-provider model-list cache: provider route -> { at, models }. */
 const catalogCache = new Map()
@@ -139,20 +140,36 @@ const RETRY_AFTER_PATTERN = /retry[- ]?after[^\d]{0,6}(\d+(?:\.\d+)?)\s*(ms|s)?/
 function classifyRateLimit(failure) {
   const text = failureText(failure)
   if (!RATE_LIMIT_PATTERN.test(text)) return undefined
-  const match = RETRY_AFTER_PATTERN.exec(text)
   let retryAfterMs
-  if (match !== null) {
-    const value = Number(match[1])
-    retryAfterMs = String(match[2] ?? '').toLowerCase() === 'ms' ? Math.max(500, value) : Math.max(1000, value * 1000)
+  const structured = failure !== null && typeof failure === 'object'
+    && typeof failure.retryAfterMs === 'number' && Number.isFinite(failure.retryAfterMs)
+    ? failure.retryAfterMs
+    : undefined
+  if (structured !== undefined) {
+    // An adapter that already parsed Retry-After may hand back the delay itself.
+    retryAfterMs = Math.max(0, structured)
+  } else {
+    const match = RETRY_AFTER_PATTERN.exec(text)
+    if (match !== null) {
+      const value = Number(match[1])
+      retryAfterMs = String(match[2] ?? '').toLowerCase() === 'ms' ? Math.max(500, value) : Math.max(1000, value * 1000)
+    }
   }
   return { text, retryAfterMs }
 }
 
 function failureText(failure) {
   if (failure === undefined || failure === null) return 'unknown failure'
+  if (typeof failure === 'string') return failure
   const code = typeof failure.code === 'string' ? failure.code : 'UNKNOWN'
   const message = typeof failure.message === 'string' ? failure.message : ''
-  return message === '' ? code : `${code}: ${message}`
+  // Adapters often carry the HTTP status outside the message; keep it in the
+  // text so a bare 429 still classifies as a rate limit.
+  const status = typeof failure.status === 'number' || typeof failure.status === 'string'
+    ? String(failure.status)
+    : typeof failure.statusCode === 'number' || typeof failure.statusCode === 'string' ? String(failure.statusCode) : ''
+  const head = status === '' ? code : `${code} (status ${status})`
+  return message === '' ? head : `${head}: ${message}`
 }
 
 /**
@@ -894,7 +911,17 @@ export function dispatchModelTool(ctx, state, throttle) {
       const explicitProvider = args?.provider === undefined ? undefined : requireString(args.provider, 'provider')
       // Read the overrides once: route selection and the scheduling decision must
       // see the same table, and a store read is cheap next to a model round.
-      const stored = await readStore().catch(() => null)
+      // Fail closed when the store cannot be read: the stored tool allowlist is
+      // a hard cap, so an unreadable store must not be mistaken for "no cap".
+      // This runs before the job and deadline exist, so nothing is left behind.
+      let stored
+      try {
+        stored = await readStore()
+      } catch (error) {
+        throw new Error(
+          `cannot read the model-pool settings, so the dispatch tool allowlist is unknown; dispatch refused: ${error?.message ?? error}`,
+        )
+      }
       const routePolicy = sanitizeRoutePolicy(stored?.routePolicy)
       const descriptors = configurableRoutes(ctx)
       const provider = explicitProvider ?? (await resolveProvider(ctx, state, model, throttle, { descriptors, routePolicy }))
@@ -943,7 +970,9 @@ export function dispatchModelTool(ctx, state, throttle) {
       // One stable affinity id for the whole dispatch. The job row already has one;
       // a plugin-owned adapter derives its session affinity from this field, so it
       // must not change between rounds.
-      const sessionId = job?.id ?? `dispatch-${startedAt.toString(36)}`
+      // The fallback needs entropy too: two dispatches started in the same
+      // millisecond without a jobs service would otherwise share one affinity.
+      const sessionId = job?.id ?? `dispatch-${startedAt.toString(36)}-${randomUUID().slice(0, 8)}`
       const systemText = system === undefined && useTools ? DEFAULT_WORKER_SYSTEM : system
 
       // One admission covers exactly one batch, so every batch asks for a fresh
@@ -1062,13 +1091,15 @@ export function dispatchModelTool(ctx, state, throttle) {
             source: { kind: 'model', provider, model },
             content: assistantContent,
           })
-          toolCalls += calls.length
           job?.progress(`step ${round}/${maxSteps} · running ${calls.length} tool${calls.length === 1 ? '' : 's'}`)
 
           // The model's own names go through the same admission list: a tool
           // that was never offered must not run just because the model asked.
           const refused = calls.filter(call => !selection.names.includes(call.name))
           const admitted = calls.filter(call => selection.names.includes(call.name))
+          // Only admitted calls reach the executor; a refused name is not an
+          // executed tool call.
+          toolCalls += admitted.length
           const batchResults = []
           for (const call of refused) {
             batchResults.push({
@@ -1153,8 +1184,10 @@ export function dispatchModelTool(ctx, state, throttle) {
           value.steps = steps
           value.tools_used = selection.names
           if (toolCalls > 0) value.tool_calls = toolCalls
-          if (selection.missing.length > 0) value.tools_missing = selection.missing
         }
+        // Report missing tools even when none of them was visible: that is exactly
+        // when the caller most needs to know the requested tools were not granted.
+        if (selection.missing.length > 0) value.tools_missing = selection.missing
         if (selection.allow.length > 0) value.tools_allowlist = selection.allow
         const note = sanitizeNotes((await readStore().catch(() => null))?.notes)[model]
         if (note !== undefined) value.model_note = note
@@ -1266,9 +1299,10 @@ const SPEED_TEST_TIMEOUT_MS = 30_000
  * @param state - live pool state.
  * @param options.model - model id as it appears on the pool page.
  * @param options.provider - optional station; defaults to the first enabled one.
+ * @param options.timeoutMs - optional probe budget in ms; defaults to SPEED_TEST_TIMEOUT_MS.
  */
-export async function measureSpeed(ctx, state, throttle, { model, provider }) {
-  const entries = (state?.entries ?? []).filter(entry => entry?.enabled !== false && entry.model === model)
+export async function measureSpeed(ctx, state, throttle, { model, provider, timeoutMs = SPEED_TEST_TIMEOUT_MS }) {
+  const entries = (state?.entries ?? []).filter(entry => entry != null && entry.enabled !== false && entry.model === model)
   const picked = provider === undefined ? entries[0] : entries.find(entry => entry.provider === provider)
   if (picked === undefined) {
     throw new Error(provider === undefined
@@ -1278,74 +1312,125 @@ export async function measureSpeed(ctx, state, throttle, { model, provider }) {
   if (typeof ctx.llm?.stream !== 'function') {
     throw new Error('the host does not expose a streaming llm service')
   }
+  const budget = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : SPEED_TEST_TIMEOUT_MS
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), SPEED_TEST_TIMEOUT_MS)
-  const started = Date.now()
-  // A probe follows the same rule as a dispatch: on a route the pool transports it
-  // waits for that station's permit and reports through the same limiter, while a
-  // route another plugin schedules is probed without touching the pool's gate —
-  // otherwise a dispatch can run while its own speed test sits in a cooling window.
-  const stored = await readStore().catch(() => null)
-  const owner = routeOwnerOf(picked.provider, configurableRoutes(ctx), sanitizeRoutePolicy(stored?.routePolicy))
-  const pooled = owner.owner === ROUTE_OWNER_POOL
-  let release
-  try {
-    if (pooled) release = await throttle.acquire(picked.provider, { signal: controller.signal })
-  } catch (error) {
-    clearTimeout(timer)
-    throw error
+  let rejectDeadline
+  const deadline = new Promise((_, reject) => { rejectDeadline = reject })
+  // The deadline may lose the race; mark it handled so it never surfaces as unhandled.
+  deadline.catch(() => {})
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    const error = new Error(`speed probe timed out after ${budget} ms`)
+    // Reject the deadline before aborting: a throttle abort callback may resolve
+    // a pending acquire synchronously, and the deadline must still win the race.
+    rejectDeadline(error)
+    controller.abort(error)
+  }, budget)
+  const checkAborted = () => {
+    if (!controller.signal.aborted) return
+    if (timedOut) throw new Error(`speed probe timed out after ${budget} ms`)
+    throw controller.signal.reason instanceof Error ? controller.signal.reason : new Error('speed probe aborted')
   }
-  let ok = false
+  let pooled = false
+  let release
   let iterator
   let firstTextMs
   let firstReasoningMs
+  let upstreamFailure
+  let outcome
   try {
-    iterator = ctx.llm.stream({
-      provider: picked.provider,
-      model,
-      messages: [{ role: 'user', content: [{ type: 'text', text: 'Reply with the single word: ok' }] }],
-      system: 'You are a latency probe. Answer with exactly one short word.',
-      maxTokens: 24,
-      signal: controller.signal,
-    })[Symbol.asyncIterator]()
-    for (;;) {
-      const step = await iterator.next()
-      if (controller.signal.aborted) throw new Error('speed probe aborted')
-      if (step.done === true) break
-      const chunk = step.value
-      if (chunk?.type === 'finish') {
-        if (chunk.reason?.kind === 'error') {
-          const failure = chunk.reason.failure
-          throw new Error(`speed probe failed: ${failure?.message ?? (typeof failure === 'string' ? failure : 'stream finished with error')}`)
-        }
-        if (chunk.reason?.kind === 'aborted') throw new Error('speed probe aborted')
-      }
-      // Keep first-text latency, but validate the remaining stream before success.
-      if (firstTextMs === undefined && chunk?.type === 'text-delta'
-        && typeof chunk.text === 'string' && chunk.text.trim() !== '') {
-        firstTextMs = Math.max(1, Date.now() - started)
-      }
-      // A reasoning model may spend the whole probe budget thinking: the stream
-      // is demonstrably alive, so bank the first reasoning delta as a fallback.
-      if (firstReasoningMs === undefined && chunk?.type === 'reasoning-delta'
-        && typeof chunk.text === 'string' && chunk.text.trim() !== '') {
-        firstReasoningMs = Math.max(1, Date.now() - started)
+    // The store read and owner classification run under the same probe budget:
+    // a stalled disk read must not hold the probe past its deadline (or leak its timer).
+    const stored = await Promise.race([readStore().catch(() => null), deadline])
+    checkAborted()
+    // A probe follows the same rule as a dispatch: on a route the pool transports it
+    // waits for that station's permit and reports through the same limiter, while a
+    // route another plugin schedules is probed without touching the pool's gate —
+    // otherwise a dispatch can run while its own speed test sits in a cooling window.
+    const owner = routeOwnerOf(picked.provider, configurableRoutes(ctx), sanitizeRoutePolicy(stored?.routePolicy))
+    pooled = owner.owner === ROUTE_OWNER_POOL
+    if (pooled) {
+      const pending = throttle.acquire(picked.provider, { signal: controller.signal })
+      try {
+        release = await Promise.race([pending, deadline])
+      } catch (error) {
+        // A permit that arrives after the deadline must not leak.
+        void pending.then(lateRelease => lateRelease?.()).catch(() => {})
+        throw timedOut ? new Error(`speed probe timed out after ${budget} ms`) : error
       }
     }
-    const ms = firstTextMs ?? firstReasoningMs
-    if (ms === undefined) throw new Error('speed probe ended without non-empty text')
-    ok = true
-    return { ms, provider: picked.provider }
-  } catch (error) {
-    // The API can invalidate exactly this station's previous success sample.
-    const failure = new Error(String(error?.message ?? error))
-    failure.provider = picked.provider
-    throw failure
+    // An abort callback can resolve a pending acquire while settling the abort:
+    // never send the request after the probe was cancelled or timed out.
+    checkAborted()
+    // "首字延迟" is the station's first-token latency, not local store I/O or time
+    // spent waiting in the pool's rate-limit queue: start the clock once the probe
+    // holds its permit and is about to send the request.
+    const started = Date.now()
+    // Only a probe that actually reaches for the upstream reports to the limiter.
+    outcome = { ok: false }
+    try {
+      iterator = ctx.llm.stream({
+        provider: picked.provider,
+        model,
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'Reply with the single word: ok' }] }],
+        system: 'You are a latency probe. Answer with exactly one short word.',
+        maxTokens: 24,
+        signal: controller.signal,
+      })[Symbol.asyncIterator]()
+      for (;;) {
+        // Race every read against the deadline: an adapter that ignores the abort
+        // signal must not turn one dead station into a probe that never returns.
+        const step = await Promise.race([iterator.next(), deadline])
+        checkAborted()
+        if (step.done === true) break
+        const chunk = step.value
+        if (chunk?.type === 'finish') {
+          if (chunk.reason?.kind === 'error') {
+            upstreamFailure = chunk.reason.failure
+            // Keep the failure code as well as its message: "RATE_LIMITED" with no
+            // message must still classify as a rate limit below.
+            const detail = upstreamFailure === undefined || upstreamFailure === null
+              ? 'stream finished with error'
+              : typeof upstreamFailure === 'string' ? upstreamFailure : failureText(upstreamFailure)
+            throw new Error(`speed probe failed: ${detail}`)
+          }
+          if (chunk.reason?.kind === 'aborted') throw new Error('speed probe aborted')
+        }
+        // Keep first-text latency, but validate the remaining stream before success.
+        if (firstTextMs === undefined && chunk?.type === 'text-delta'
+          && typeof chunk.text === 'string' && chunk.text.trim() !== '') {
+          firstTextMs = Math.max(1, Date.now() - started)
+        }
+        // A reasoning model may spend the whole probe budget thinking: the stream
+        // is demonstrably alive, so bank the first reasoning delta as a fallback.
+        if (firstReasoningMs === undefined && chunk?.type === 'reasoning-delta'
+          && typeof chunk.text === 'string' && chunk.text.trim() !== '') {
+          firstReasoningMs = Math.max(1, Date.now() - started)
+        }
+      }
+      const ms = firstTextMs ?? firstReasoningMs
+      if (ms === undefined) throw new Error('speed probe ended without non-empty text')
+      outcome = { ok: true }
+      return { ms, provider: picked.provider }
+    } catch (error) {
+      // Report through the same rate-limit classifier a dispatch uses, so a probe
+      // that hits a 429 opens the station's cooldown and holds queued disposals.
+      const limited = timedOut ? undefined : classifyRateLimit(upstreamFailure ?? error)
+      const failure = new Error(timedOut ? `speed probe timed out after ${budget} ms` : String(error?.message ?? error))
+      if (limited !== undefined) outcome = { rateLimited: true, retryAfterMs: limited.retryAfterMs }
+      // The API can invalidate exactly this station's previous success sample.
+      failure.provider = picked.provider
+      throw failure
+    }
   } finally {
     clearTimeout(timer)
-    Promise.resolve().then(() => iterator?.return?.()).catch(() => {})
-    if (pooled) throttle.report(picked.provider, ok ? { ok: true } : { ok: false })
-    release?.()
+    if (iterator !== undefined) Promise.resolve().then(() => iterator.return?.()).catch(() => {})
+    try {
+      if (pooled && outcome !== undefined) throttle.report(picked.provider, outcome)
+    } finally {
+      release?.()
+    }
   }
 }
 
@@ -1363,7 +1448,11 @@ export async function buildCatalog(ctx, wanted) {
   const notes = sanitizeNotes(stored?.notes)
   const routePolicy = sanitizeRoutePolicy(stored?.routePolicy)
   const descriptors = configurableRoutes(ctx)
-  const enabled = new Set((stored?.pool ?? []).filter(item => item?.enabled !== false).map(item => `${item.provider}/${item.model}`))
+  // The store deliberately keeps the raw pool rows (hand edits / older files may
+  // contain malformed entries); normalize before touching their fields.
+  const enabled = new Set(
+    normalizePool(stored?.pool ?? []).filter(item => item.enabled !== false).map(item => `${item.provider}/${item.model}`),
+  )
   if (wanted === undefined) {
     const routes = ctx.llm.listProviders()
     const providers = []

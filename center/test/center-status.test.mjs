@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createCenterRecordTool } from '../lib/center-record.js'
+import { createCenterRecordTool, extractPlanRaw } from '../lib/center-record.js'
 import { createCenterStatusTool } from '../lib/center-status.js'
 import { FILE_PLAN, writeSnapshot } from '../lib/ledger.js'
 import { renderDispatchPlan } from '../lib/plan.js'
@@ -321,4 +321,50 @@ test('本轮目录不存在但顶层有派发单时，按顶层基准把任务�
   assert.equal(result.progress.recorded, 0)
   assert.deepEqual(result.gaps.dispatchedNotRecorded.map((item) => item.taskId), ['T1', 'T2'])
   assert.ok(result.notes.some((note) => /本轮目录/.test(note)))
+})
+
+test('plan raw extraction uses the real trailing fence even when task text repeats the heading', async () => {
+  const source = makePlan([
+    task({
+      context: '示例：\n## 派发单原文（JSON）\n\n```json\n{"tasks":"fake"}\n```\n以上是旧格式。',
+    }),
+  ])
+  const raw = JSON.stringify(source, null, 2)
+  const markdown = renderDispatchPlan(source, { raw, now: NOW })
+  assert.deepEqual(JSON.parse(extractPlanRaw(markdown)), source)
+
+  // Even a heading-like string inside the real JSON must not win over the fence.
+  const other = makePlan([task({ context: '正文提到 ## 派发单原文（JSON） 这一节' })])
+  const otherRaw = JSON.stringify(other, null, 2)
+  assert.equal(extractPlanRaw(renderDispatchPlan(other, { raw: otherRaw, now: NOW })), otherRaw)
+  assert.equal(extractPlanRaw('# 没有围栏\n\n## 派发单原文（JSON）\n\n```json\n{"tasks":[]}\n'), '')
+})
+
+test('a plan that exists but cannot be parsed falls back to the top-level plan, not zero tasks', async () => {
+  const workspace = await tempWorkspace()
+  try {
+    const { root, run } = await setupRun(workspace, makePlan([task({ id: 'T1' })]))
+    const raw = JSON.stringify(makePlan([task({ id: 'T1' })]), null, 2)
+    await writeSnapshot(join(root, FILE_PLAN), renderDispatchPlan(JSON.parse(raw), { raw, now: NOW }))
+    // Break the run copy: the file is there, but it carries no JSON fence.
+    await writeSnapshot(join(run.dir, FILE_PLAN), '# 派发单\n\n内容已损坏\n')
+
+    const result = await makeTool().execute({ workspace }, {})
+    assert.equal(result.baseline, 'top-plan')
+    assert.equal(result.progress.total, 1)
+    assert.equal(result.progress.complete, false)
+    assert.ok(result.warnings.some((warning) => warning.includes('围栏')))
+    assert.ok(result.notes.some((note) => note.includes('顶层')))
+
+    // With both copies unusable there is no baseline: never "0 tasks, 0 gaps".
+    await writeSnapshot(join(root, FILE_PLAN), '# 派发单\n\n也损坏了\n')
+    const none = await makeTool().execute({ workspace }, {})
+    assert.equal(none.baseline, 'none')
+    assert.equal(none.progress.complete, false)
+    assert.equal(none.warnings.length, 2)
+    assert.ok(none.notes.some((note) => /无法解析/.test(note)))
+    assert.match(renderOf(none), /无基准可对账/)
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
 })
