@@ -228,3 +228,79 @@ test('save maps a stale editor revision to 409', async () => {
     { statusCode: 409 },
   )
 })
+
+test('list and save use a settings service captured after plugin load', async () => {
+  const { ctx, calls } = fakeContext()
+  const capturedSettings = ctx.settings
+  const lateCtx = {
+    llm: ctx.llm,
+    settings: undefined,
+  }
+  let captured
+  const admin = createModelAdmin(lateCtx, {
+    readPool: () => ({ pool: [] }),
+    getSettings: () => captured,
+  })
+  await assert.rejects(() => admin.list(), { statusCode: 503 })
+  captured = capturedSettings
+  const view = await admin.list()
+  assert.equal(view.routes.length, 2)
+  const saved = await admin.save({ provider: 'deepseek', model: 'deepseek-chat', name: 'Late', description: 'captured settings' })
+  assert.equal(saved.ok, true)
+  assert.equal(calls.length, 1)
+})
+
+test('list accepts settings supplied through ctx.get as a fallback', async () => {
+  const { ctx } = fakeContext()
+  const lateCtx = {
+    llm: ctx.llm,
+    get: (name) => name === 'settings' ? ctx.settings : undefined,
+  }
+  const admin = createModelAdmin(lateCtx, { readPool: () => ({ pool: [] }) })
+  const view = await admin.list()
+  assert.equal(view.routes.length, 2)
+})
+
+test('injected settings clear on unmount and refresh on remount', async () => {
+  const { ctx } = fakeContext()
+  const settingsA = ctx.settings
+  let callsA = 0
+  const countedA = {
+    describe: async (...args) => { callsA += 1; return settingsA.describe(...args) },
+    mutate: async (...args) => { callsA += 1; return settingsA.mutate(...args) },
+  }
+  let injectCb
+  let disposer
+  const injectable = {
+    llm: ctx.llm,
+    inject: (deps, cb) => {
+      assert.deepEqual(deps, ['settings'])
+      injectCb = cb
+    },
+  }
+  const admin = createModelAdmin(injectable, { readPool: () => ({ pool: [] }) })
+  await assert.rejects(() => admin.list(), { statusCode: 503 })
+  const mount = (settings) => {
+    injectCb({
+      settings,
+      effect: (factory) => {
+        disposer = factory()
+      },
+    })
+  }
+  mount(countedA)
+  assert.equal((await admin.list()).routes.length, 2)
+  assert.ok(callsA > 0)
+  disposer()
+  const before = callsA
+  await assert.rejects(() => admin.list(), { statusCode: 503 })
+  assert.equal(callsA, before)
+  const settingsB = {
+    describe: async () => [{ ns: 'llm-deepseek', revision: 1, value: { models: [{ id: 'b-only' }] } }],
+    mutate: async () => ({ revision: 2 }),
+  }
+  mount(settingsB)
+  const view = await admin.list()
+  assert.deepEqual(view.routes.map(route => route.provider), ['deepseek'])
+  assert.deepEqual(view.routes[0].models.map(model => model.id), ['b-only'])
+})
