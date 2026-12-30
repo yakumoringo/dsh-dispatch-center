@@ -1,0 +1,75 @@
+{
+  "meta": {
+    "ticket": "wayfinder #6",
+    "executedAt": "2026-12-29T15:19:18.618Z",
+    "timezone": "Asia/Shanghai",
+    "prompt": "只回复：pong",
+    "concurrentRequestsPerModel": 3,
+    "note": "DSH dispatch_model via tools.dispatch_model; 3 concurrent promises per model. elapsed_ms includes throttle queue wait. start/end are offsets from shared t0 before the model block."
+  },
+  "groups": [
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "wallMs": 1320,
+      "runs": [
+        {
+          "tag": 1,
+          "start": 0,
+          "end": 415,
+          "elapsed_ms": 399,
+          "reply": "pong",
+          "error": null
+        },
+        {
+          "tag": 2,
+          "start": 0,
+          "end": 837,
+          "elapsed_ms": 821,
+          "reply": "pong",
+          "error": null
+        },
+        {
+          "tag": 3,
+          "start": 0,
+          "end": 1320,
+          "elapsed_ms": 1304,
+          "reply": "pong",
+          "error": null
+        }
+      ]
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "wallMs": 9177,
+      "runs": [
+        {
+          "tag": 1,
+          "start": 1829,
+          "end": 6060,
+          "elapsed_ms": 4220,
+          "reply": "pong",
+          "error": null
+        },
+        {
+          "tag": 2,
+          "start": 1829,
+          "end": 8500,
+          "elapsed_ms": 6658,
+          "reply": "pong",
+          "error": null
+        },
+        {
+          "tag": 3,
+          "start": 1830,
+          "end": 11006,
+          "elapsed_ms": 9163,
+          "reply": "pong",
+          "error": null
+        }
+      ]
+    }
+  ],
+  "note": "For gptech, start offsets are relative to the overall run t0 (about 1.8s after ali block); all three gptech calls started within 1ms (1829/1829/1830) and completed serially."
+}

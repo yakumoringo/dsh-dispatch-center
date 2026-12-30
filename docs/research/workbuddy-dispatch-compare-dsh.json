@@ -1,0 +1,494 @@
+{
+  "meta": {
+    "ticket": "wayfinder #6",
+    "executedAt": "2026-12-29T15:16:40.013Z",
+    "timezone": "Asia/Shanghai",
+    "prompt": "只回复：pong",
+    "serial": true,
+    "gapMs": 300,
+    "warmupRunsPerModel": 1,
+    "measuredRunsPerModel": 8,
+    "method": "DSH dispatch_model tool, no tools, no reasoning_effort, freshness vs WorkBuddy direct replay",
+    "note": "dispatch_model returns elapsed_ms only; no first-token timestamp is exposed by the tool."
+  },
+  "summary": {
+    "ali/deepseek-v4.1-flash-1214": {
+      "total": 8,
+      "success": 8,
+      "successRate": 1,
+      "elapsed_ms": {
+        "n": 8,
+        "min": 311,
+        "p50": 469,
+        "p90": 648,
+        "max": 648,
+        "mean": 486.6
+      },
+      "wallMs": {
+        "n": 8,
+        "min": 318.3,
+        "p50": 477.1,
+        "p90": 655.6,
+        "max": 655.6,
+        "mean": 494.4
+      },
+      "errors": []
+    },
+    "gptech/gpt-6.3-astra": {
+      "total": 8,
+      "success": 8,
+      "successRate": 1,
+      "elapsed_ms": {
+        "n": 8,
+        "min": 2289,
+        "p50": 2703,
+        "p90": 3393,
+        "max": 3393,
+        "mean": 2794.9
+      },
+      "wallMs": {
+        "n": 8,
+        "min": 2296.4,
+        "p50": 2710.8,
+        "p90": 3401.2,
+        "max": 3401.2,
+        "mean": 2802.3
+      },
+      "errors": []
+    }
+  },
+  "runs": [
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "warmup",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:16:04.986Z",
+      "wallMs": 495.6,
+      "error": null,
+      "result": {
+        "provider": "ali",
+        "model": "deepseek-v4.1-flash-1214",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 488,
+        "usage": {
+          "input_tokens": 35,
+          "output_tokens": 32,
+          "total_tokens": 67
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:16:05.796Z",
+      "wallMs": 643.1,
+      "error": null,
+      "result": {
+        "provider": "ali",
+        "model": "deepseek-v4.1-flash-1214",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 636,
+        "usage": {
+          "input_tokens": 35,
+          "output_tokens": 39,
+          "total_tokens": 74
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 2,
+      "startedAt": "2026-12-29T15:16:06.750Z",
+      "wallMs": 424.4,
+      "error": null,
+      "result": {
+        "provider": "ali",
+        "model": "deepseek-v4.1-flash-1214",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 416,
+        "usage": {
+          "input_tokens": 35,
+          "output_tokens": 4,
+          "total_tokens": 39
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 3,
+      "startedAt": "2026-12-29T15:16:07.486Z",
+      "wallMs": 552.5,
+      "error": null,
+      "result": {
+        "provider": "ali",
+        "model": "deepseek-v4.1-flash-1214",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 544,
+        "usage": {
+          "input_tokens": 35,
+          "output_tokens": 15,
+          "total_tokens": 50
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 4,
+      "startedAt": "2026-12-29T15:16:08.346Z",
+      "wallMs": 388.4,
+      "error": null,
+      "result": {
+        "provider": "ali",
+        "model": "deepseek-v4.1-flash-1214",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 380,
+        "usage": {
+          "input_tokens": 35,
+          "output_tokens": 4,
+          "total_tokens": 39
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 5,
+      "startedAt": "2026-12-29T15:16:09.040Z",
+      "wallMs": 496.2,
+      "error": null,
+      "result": {
+        "provider": "ali",
+        "model": "deepseek-v4.1-flash-1214",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 489,
+        "usage": {
+          "input_tokens": 35,
+          "output_tokens": 20,
+          "total_tokens": 55
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 6,
+      "startedAt": "2026-12-29T15:16:09.839Z",
+      "wallMs": 477.1,
+      "error": null,
+      "result": {
+        "provider": "ali",
+        "model": "deepseek-v4.1-flash-1214",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 469,
+        "usage": {
+          "input_tokens": 35,
+          "output_tokens": 31,
+          "total_tokens": 66
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 7,
+      "startedAt": "2026-12-29T15:16:10.620Z",
+      "wallMs": 318.3,
+      "error": null,
+      "result": {
+        "provider": "ali",
+        "model": "deepseek-v4.1-flash-1214",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 311,
+        "usage": {
+          "input_tokens": 35,
+          "output_tokens": 4,
+          "total_tokens": 39
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 8,
+      "startedAt": "2026-12-29T15:16:11.251Z",
+      "wallMs": 655.6,
+      "error": null,
+      "result": {
+        "provider": "ali",
+        "model": "deepseek-v4.1-flash-1214",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 648,
+        "usage": {
+          "input_tokens": 35,
+          "output_tokens": 32,
+          "total_tokens": 67
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "warmup",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:16:12.218Z",
+      "wallMs": 2633.2,
+      "error": null,
+      "result": {
+        "provider": "gptech",
+        "model": "gpt-6.3-astra",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 2625,
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "total_tokens": 15
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:16:15.152Z",
+      "wallMs": 2787.2,
+      "error": null,
+      "result": {
+        "provider": "gptech",
+        "model": "gpt-6.3-astra",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 2779,
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "total_tokens": 15
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 2,
+      "startedAt": "2026-12-29T15:16:18.240Z",
+      "wallMs": 2710.8,
+      "error": null,
+      "result": {
+        "provider": "gptech",
+        "model": "gpt-6.3-astra",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 2703,
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "total_tokens": 15
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 3,
+      "startedAt": "2026-12-29T15:16:21.251Z",
+      "wallMs": 2911.2,
+      "error": null,
+      "result": {
+        "provider": "gptech",
+        "model": "gpt-6.3-astra",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 2904,
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "total_tokens": 15
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 4,
+      "startedAt": "2026-12-29T15:16:24.473Z",
+      "wallMs": 2533.2,
+      "error": null,
+      "result": {
+        "provider": "gptech",
+        "model": "gpt-6.3-astra",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 2526,
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "total_tokens": 15
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 5,
+      "startedAt": "2026-12-29T15:16:27.310Z",
+      "wallMs": 3091.6,
+      "error": null,
+      "result": {
+        "provider": "gptech",
+        "model": "gpt-6.3-astra",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 3085,
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "total_tokens": 15
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 6,
+      "startedAt": "2026-12-29T15:16:30.702Z",
+      "wallMs": 3401.2,
+      "error": null,
+      "result": {
+        "provider": "gptech",
+        "model": "gpt-6.3-astra",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 3393,
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "total_tokens": 15
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 7,
+      "startedAt": "2026-12-29T15:16:34.403Z",
+      "wallMs": 2296.4,
+      "error": null,
+      "result": {
+        "provider": "gptech",
+        "model": "gpt-6.3-astra",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 2289,
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "total_tokens": 15
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 8,
+      "startedAt": "2026-12-29T15:16:37.015Z",
+      "wallMs": 2686.7,
+      "error": null,
+      "result": {
+        "provider": "gptech",
+        "model": "gpt-6.3-astra",
+        "reply": "pong",
+        "finish_reason": "stop",
+        "elapsed_ms": 2680,
+        "usage": {
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "total_tokens": 15
+        },
+        "job_row": "recorded",
+        "route_owner": "pool",
+        "owner_label": "号池托管"
+      }
+    }
+  ]
+}

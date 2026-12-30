@@ -1,0 +1,410 @@
+{
+  "meta": {
+    "ticket": "wayfinder #6",
+    "executedAt": "2026-12-29T15:17:36.341Z",
+    "timezone": "Asia/Shanghai",
+    "method": "DSH dsh-dispatch-center speed probe POST /api/speed-test (measureSpeed, ctx.llm.stream)",
+    "probeShape": {
+      "prompt": "Reply with the single word: ok",
+      "system": "You are a latency probe. Answer with exactly one short word.",
+      "maxTokens": 24
+    },
+    "serial": true,
+    "gapMs": 300,
+    "warmupRunsPerModel": 1,
+    "measuredRunsPerModel": 8,
+    "note": "ttfbMs is the endpoint speed sample (first non-empty text delta, or reasoning delta fallback), measured from after rate-limit permit acquisition."
+  },
+  "summary": {
+    "ali/deepseek-v4.1-flash-1214": {
+      "total": 8,
+      "success": 8,
+      "successRate": 1,
+      "ttfbMs": {
+        "n": 8,
+        "min": 309,
+        "p50": 449,
+        "p90": 816,
+        "max": 816,
+        "mean": 554.6
+      },
+      "errors": []
+    },
+    "gptech/gpt-6.3-astra": {
+      "total": 8,
+      "success": 8,
+      "successRate": 1,
+      "ttfbMs": {
+        "n": 8,
+        "min": 2562,
+        "p50": 3039,
+        "p90": 4437,
+        "max": 4437,
+        "mean": 3161.3
+      },
+      "errors": []
+    }
+  },
+  "runs": [
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "warmup",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:16:55.275Z",
+      "httpStatus": 200,
+      "wallMs": 552.3,
+      "ttfbMs": 542,
+      "sampleAt": "2026-12-29T15:16:55.824Z",
+      "providerEcho": "ali",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 542,
+          "at": "2026-12-29T15:16:55.824Z"
+        },
+        "provider": "ali"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:16:56.132Z",
+      "httpStatus": 200,
+      "wallMs": 553.1,
+      "ttfbMs": 545,
+      "sampleAt": "2026-12-29T15:16:56.681Z",
+      "providerEcho": "ali",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 545,
+          "at": "2026-12-29T15:16:56.681Z"
+        },
+        "provider": "ali"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 2,
+      "startedAt": "2026-12-29T15:16:56.995Z",
+      "httpStatus": 200,
+      "wallMs": 456.8,
+      "ttfbMs": 449,
+      "sampleAt": "2026-12-29T15:16:57.448Z",
+      "providerEcho": "ali",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 449,
+          "at": "2026-12-29T15:16:57.448Z"
+        },
+        "provider": "ali"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 3,
+      "startedAt": "2026-12-29T15:16:57.767Z",
+      "httpStatus": 200,
+      "wallMs": 593.8,
+      "ttfbMs": 411,
+      "sampleAt": "2026-12-29T15:16:58.357Z",
+      "providerEcho": "ali",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 411,
+          "at": "2026-12-29T15:16:58.357Z"
+        },
+        "provider": "ali"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 4,
+      "startedAt": "2026-12-29T15:16:58.676Z",
+      "httpStatus": 200,
+      "wallMs": 765.5,
+      "ttfbMs": 758,
+      "sampleAt": "2026-12-29T15:16:59.438Z",
+      "providerEcho": "ali",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 758,
+          "at": "2026-12-29T15:16:59.438Z"
+        },
+        "provider": "ali"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 5,
+      "startedAt": "2026-12-29T15:16:59.744Z",
+      "httpStatus": 200,
+      "wallMs": 441.6,
+      "ttfbMs": 434,
+      "sampleAt": "2026-12-29T15:17:00.182Z",
+      "providerEcho": "ali",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 434,
+          "at": "2026-12-29T15:17:00.182Z"
+        },
+        "provider": "ali"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 6,
+      "startedAt": "2026-12-29T15:17:00.487Z",
+      "httpStatus": 200,
+      "wallMs": 823,
+      "ttfbMs": 816,
+      "sampleAt": "2026-12-29T15:17:01.306Z",
+      "providerEcho": "ali",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 816,
+          "at": "2026-12-29T15:17:01.306Z"
+        },
+        "provider": "ali"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 7,
+      "startedAt": "2026-12-29T15:17:01.614Z",
+      "httpStatus": 200,
+      "wallMs": 721.7,
+      "ttfbMs": 715,
+      "sampleAt": "2026-12-29T15:17:02.332Z",
+      "providerEcho": "ali",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 715,
+          "at": "2026-12-29T15:17:02.332Z"
+        },
+        "provider": "ali"
+      }
+    },
+    {
+      "provider": "ali",
+      "model": "deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 8,
+      "startedAt": "2026-12-29T15:17:02.648Z",
+      "httpStatus": 200,
+      "wallMs": 475.2,
+      "ttfbMs": 309,
+      "sampleAt": "2026-12-29T15:17:03.119Z",
+      "providerEcho": "ali",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 309,
+          "at": "2026-12-29T15:17:03.119Z"
+        },
+        "provider": "ali"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "warmup",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:17:03.435Z",
+      "httpStatus": 200,
+      "wallMs": 3838.2,
+      "ttfbMs": 3542,
+      "sampleAt": "2026-12-29T15:17:07.269Z",
+      "providerEcho": "gptech",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 3542,
+          "at": "2026-12-29T15:17:07.269Z"
+        },
+        "provider": "gptech"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:17:07.578Z",
+      "httpStatus": 200,
+      "wallMs": 4810.4,
+      "ttfbMs": 4437,
+      "sampleAt": "2026-12-29T15:17:12.385Z",
+      "providerEcho": "gptech",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 4437,
+          "at": "2026-12-29T15:17:12.385Z"
+        },
+        "provider": "gptech"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 2,
+      "startedAt": "2026-12-29T15:17:12.690Z",
+      "httpStatus": 200,
+      "wallMs": 3462.3,
+      "ttfbMs": 3169,
+      "sampleAt": "2026-12-29T15:17:16.149Z",
+      "providerEcho": "gptech",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 3169,
+          "at": "2026-12-29T15:17:16.149Z"
+        },
+        "provider": "gptech"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 3,
+      "startedAt": "2026-12-29T15:17:16.453Z",
+      "httpStatus": 200,
+      "wallMs": 3452.8,
+      "ttfbMs": 3377,
+      "sampleAt": "2026-12-29T15:17:19.902Z",
+      "providerEcho": "gptech",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 3377,
+          "at": "2026-12-29T15:17:19.902Z"
+        },
+        "provider": "gptech"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 4,
+      "startedAt": "2026-12-29T15:17:20.211Z",
+      "httpStatus": 200,
+      "wallMs": 3085.7,
+      "ttfbMs": 3039,
+      "sampleAt": "2026-12-29T15:17:23.293Z",
+      "providerEcho": "gptech",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 3039,
+          "at": "2026-12-29T15:17:23.293Z"
+        },
+        "provider": "gptech"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 5,
+      "startedAt": "2026-12-29T15:17:23.603Z",
+      "httpStatus": 200,
+      "wallMs": 2627.1,
+      "ttfbMs": 2562,
+      "sampleAt": "2026-12-29T15:17:26.226Z",
+      "providerEcho": "gptech",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 2562,
+          "at": "2026-12-29T15:17:26.226Z"
+        },
+        "provider": "gptech"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 6,
+      "startedAt": "2026-12-29T15:17:26.536Z",
+      "httpStatus": 200,
+      "wallMs": 3231.6,
+      "ttfbMs": 3185,
+      "sampleAt": "2026-12-29T15:17:29.763Z",
+      "providerEcho": "gptech",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 3185,
+          "at": "2026-12-29T15:17:29.763Z"
+        },
+        "provider": "gptech"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 7,
+      "startedAt": "2026-12-29T15:17:30.075Z",
+      "httpStatus": 200,
+      "wallMs": 2651.7,
+      "ttfbMs": 2589,
+      "sampleAt": "2026-12-29T15:17:32.723Z",
+      "providerEcho": "gptech",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 2589,
+          "at": "2026-12-29T15:17:32.723Z"
+        },
+        "provider": "gptech"
+      }
+    },
+    {
+      "provider": "gptech",
+      "model": "gpt-6.3-astra",
+      "phase": "measured",
+      "runIndex": 8,
+      "startedAt": "2026-12-29T15:17:33.033Z",
+      "httpStatus": 200,
+      "wallMs": 3003.5,
+      "ttfbMs": 2932,
+      "sampleAt": "2026-12-29T15:17:36.032Z",
+      "providerEcho": "gptech",
+      "error": null,
+      "body": {
+        "speed": {
+          "ms": 2932,
+          "at": "2026-12-29T15:17:36.032Z"
+        },
+        "provider": "gptech"
+      }
+    }
+  ]
+}

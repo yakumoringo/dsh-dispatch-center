@@ -1,0 +1,101 @@
+{
+  "meta": {
+    "ticket": "wayfinder #6",
+    "executedAt": "2026-12-29T15:19:10.159Z",
+    "prompt": "只回复：pong",
+    "concurrentRequestsPerModel": 3,
+    "note": "WorkBuddy custom model direct HTTP replay; 3 concurrent fetches per model"
+  },
+  "groups": [
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "wallMs": 654,
+      "runs": [
+        {
+          "tag": 1,
+          "started": 0,
+          "ended": 654,
+          "wallMs": 654,
+          "ttfbMs": 382.8,
+          "firstAt": 383,
+          "totalAt": 654,
+          "status": 200,
+          "replyPreview": "pong",
+          "finish": "stop",
+          "error": null
+        },
+        {
+          "tag": 2,
+          "started": 28,
+          "ended": 552,
+          "wallMs": 524,
+          "ttfbMs": 409.1,
+          "firstAt": 409,
+          "totalAt": 552,
+          "status": 200,
+          "replyPreview": "pong",
+          "finish": "stop",
+          "error": null
+        },
+        {
+          "tag": 3,
+          "started": 28,
+          "ended": 417,
+          "wallMs": 389,
+          "ttfbMs": 383.1,
+          "firstAt": 383,
+          "totalAt": 417,
+          "status": 200,
+          "replyPreview": "pong",
+          "finish": "stop",
+          "error": null
+        }
+      ]
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "wallMs": 3263,
+      "runs": [
+        {
+          "tag": 1,
+          "started": 0,
+          "ended": 2948,
+          "wallMs": 2948,
+          "ttfbMs": 2897.1,
+          "firstAt": 2897,
+          "totalAt": 2948,
+          "status": 200,
+          "replyPreview": "pong",
+          "finish": "stop",
+          "error": null
+        },
+        {
+          "tag": 2,
+          "started": 1,
+          "ended": 3008,
+          "wallMs": 3007,
+          "ttfbMs": 3007.8,
+          "firstAt": 3008,
+          "totalAt": 3008,
+          "status": 200,
+          "replyPreview": "pong",
+          "finish": "stop",
+          "error": null
+        },
+        {
+          "tag": 3,
+          "started": 1,
+          "ended": 3263,
+          "wallMs": 3262,
+          "ttfbMs": 2954.3,
+          "firstAt": 2954,
+          "totalAt": 3263,
+          "status": 200,
+          "replyPreview": "pong",
+          "finish": "stop",
+          "error": null
+        }
+      ]
+    }
+  ]
+}

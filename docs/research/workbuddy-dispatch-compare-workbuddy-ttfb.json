@@ -1,0 +1,860 @@
+{
+  "meta": {
+    "ticket": "wayfinder #6",
+    "executedAt": "2026-12-29T15:18:20.723Z",
+    "timezone": "Asia/Shanghai",
+    "method": "WorkBuddy 同构 probe 复放（与 DSH speed-test 相同 prompt/system/max_tokens；直接 HTTP SSE）",
+    "probeShape": {
+      "prompt": "Reply with the single word: ok",
+      "system": "You are a latency probe. Answer with exactly one short word.",
+      "maxTokens": 24
+    },
+    "serial": true,
+    "gapMs": 300,
+    "warmupRunsPerModel": 1,
+    "measuredRunsPerModel": 8,
+    "consistencyBoundary": [
+      "使用 ~/.workbuddy/models.json 的同一批 model id/baseURL/apiKey 与 useCustomProtocol=false 语义。",
+      "请求体：model + messages(system,user) + stream:true + max_tokens:24；不发送 store/stream_options/tools；无 reasoning_effort。",
+      "首字 ttfbMs=从 fetch 发起至首个非空 content/reasoning_content/tool_calls delta 到达。",
+      "单次尝试，无 WorkBuddy CLI 重试/超时/事件循环开销。"
+    ]
+  },
+  "summary": {
+    "deepseek-v4.1-flash-1214": {
+      "total": 8,
+      "success": 8,
+      "successRate": 1,
+      "statusCounts": {
+        "200": 8
+      },
+      "ttfbMs": {
+        "n": 8,
+        "min": 242.8,
+        "p50": 284.2,
+        "p90": 359.2,
+        "max": 359.2,
+        "mean": 291.3
+      },
+      "totalMs": {
+        "n": 8,
+        "min": 399.5,
+        "p50": 450.2,
+        "p90": 546,
+        "max": 546,
+        "mean": 453.4
+      },
+      "errors": []
+    },
+    "gpt-6.3-astra": {
+      "total": 8,
+      "success": 8,
+      "successRate": 1,
+      "statusCounts": {
+        "200": 8
+      },
+      "ttfbMs": {
+        "n": 8,
+        "min": 2094,
+        "p50": 2348.6,
+        "p90": 2884.1,
+        "max": 2884.1,
+        "mean": 2407.2
+      },
+      "totalMs": {
+        "n": 8,
+        "min": 2132.1,
+        "p50": 2425.3,
+        "p90": 2887.8,
+        "max": 2887.8,
+        "mean": 2538
+      },
+      "errors": []
+    }
+  },
+  "runs": [
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "warmup",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:17:48.240Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 420.1,
+      "totalMs": 748,
+      "sseEvents": 12,
+      "sawDone": true,
+      "finishReason": "length",
+      "usage": {
+        "prompt_tokens": 50,
+        "completion_tokens": 24,
+        "total_tokens": 74,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 50
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 22,
+          "text_tokens": 1
+        }
+      },
+      "contentChars": 2,
+      "reasoningChars": 92,
+      "replyPreview": "ok",
+      "reasoningPreview": "We need answer exactly one short word. User says Reply with single word: ok. So answer \"ok\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:17:48.944Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 242.8,
+      "totalMs": 399.5,
+      "sseEvents": 12,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 50,
+        "completion_tokens": 22,
+        "total_tokens": 72,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 50
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 19,
+          "text_tokens": 2
+        }
+      },
+      "contentChars": 2,
+      "reasoningChars": 81,
+      "replyPreview": "ok",
+      "reasoningPreview": "We need answer exactly one short word. User says reply single word ok. Need \"ok\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 2,
+      "startedAt": "2026-12-29T15:17:49.675Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 282.1,
+      "totalMs": 417.6,
+      "sseEvents": 12,
+      "sawDone": true,
+      "finishReason": "length",
+      "usage": {
+        "prompt_tokens": 50,
+        "completion_tokens": 24,
+        "total_tokens": 74,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 50
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 21,
+          "text_tokens": 2
+        }
+      },
+      "contentChars": 2,
+      "reasoningChars": 85,
+      "replyPreview": "ok",
+      "reasoningPreview": "We need answer exactly one short word. User says reply with single word: ok. So \"ok\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 3,
+      "startedAt": "2026-12-29T15:17:50.393Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 254.9,
+      "totalMs": 405.9,
+      "sseEvents": 11,
+      "sawDone": true,
+      "finishReason": "length",
+      "usage": {
+        "prompt_tokens": 50,
+        "completion_tokens": 24,
+        "total_tokens": 74,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 50
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 24,
+          "text_tokens": 0
+        }
+      },
+      "contentChars": 0,
+      "reasoningChars": 98,
+      "replyPreview": "",
+      "reasoningPreview": "We need answer exactly one short word. User says Reply with single word: ok. So \"ok\". Need comply.",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 4,
+      "startedAt": "2026-12-29T15:17:51.162Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 298.7,
+      "totalMs": 464.4,
+      "sseEvents": 12,
+      "sawDone": true,
+      "finishReason": "length",
+      "usage": {
+        "prompt_tokens": 50,
+        "completion_tokens": 24,
+        "total_tokens": 74,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 50
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 24,
+          "text_tokens": 0
+        }
+      },
+      "contentChars": 0,
+      "reasoningChars": 100,
+      "replyPreview": "",
+      "reasoningPreview": "We need answer exactly one short word. User says reply single word ok. So final \"ok\". Need no extra.",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 5,
+      "startedAt": "2026-12-29T15:17:51.922Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 310.4,
+      "totalMs": 453.1,
+      "sseEvents": 11,
+      "sawDone": true,
+      "finishReason": "length",
+      "usage": {
+        "prompt_tokens": 50,
+        "completion_tokens": 23,
+        "total_tokens": 73,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 50
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 20,
+          "text_tokens": 2
+        }
+      },
+      "contentChars": 2,
+      "reasoningChars": 85,
+      "replyPreview": "ok",
+      "reasoningPreview": "We need answer exactly one short word. User said reply single word ok. So final \"ok\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 6,
+      "startedAt": "2026-12-29T15:17:52.772Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 298.3,
+      "totalMs": 546,
+      "sseEvents": 11,
+      "sawDone": true,
+      "finishReason": "length",
+      "usage": {
+        "prompt_tokens": 50,
+        "completion_tokens": 24,
+        "total_tokens": 74,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 50
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 21,
+          "text_tokens": 2
+        }
+      },
+      "contentChars": 2,
+      "reasoningChars": 87,
+      "replyPreview": "ok",
+      "reasoningPreview": "We need answer exactly one short word. User says reply with single word: ok. Need \"ok\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 7,
+      "startedAt": "2026-12-29T15:17:53.570Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 359.2,
+      "totalMs": 490.5,
+      "sseEvents": 11,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 50,
+        "completion_tokens": 22,
+        "total_tokens": 72,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 50
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 19,
+          "text_tokens": 2
+        }
+      },
+      "contentChars": 2,
+      "reasoningChars": 79,
+      "replyPreview": "ok",
+      "reasoningPreview": "We need answer exactly one short word. User says reply single word ok. So \"ok\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 8,
+      "startedAt": "2026-12-29T15:17:54.330Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 284.2,
+      "totalMs": 450.2,
+      "sseEvents": 11,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 50,
+        "completion_tokens": 22,
+        "total_tokens": 72,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 50
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 19,
+          "text_tokens": 2
+        }
+      },
+      "contentChars": 2,
+      "reasoningChars": 79,
+      "replyPreview": "ok",
+      "reasoningPreview": "We need answer exactly one short word. User says reply single word ok. So \"ok\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "warmup",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:17:57.666Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 3017.9,
+      "totalMs": 3027.6,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 5,
+        "total_tokens": 35
+      },
+      "contentChars": 2,
+      "reasoningChars": 0,
+      "replyPreview": "ok",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:18:00.620Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 2259,
+      "totalMs": 2646.9,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 5,
+        "total_tokens": 35
+      },
+      "contentChars": 2,
+      "reasoningChars": 0,
+      "replyPreview": "ok",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 2,
+      "startedAt": "2026-12-29T15:18:03.808Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 2884.1,
+      "totalMs": 2887.8,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 5,
+        "total_tokens": 35
+      },
+      "contentChars": 2,
+      "reasoningChars": 0,
+      "replyPreview": "ok",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 3,
+      "startedAt": "2026-12-29T15:18:06.546Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 2425.2,
+      "totalMs": 2425.3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 5,
+        "total_tokens": 35
+      },
+      "contentChars": 2,
+      "reasoningChars": 0,
+      "replyPreview": "ok",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 4,
+      "startedAt": "2026-12-29T15:18:09.189Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 2288.3,
+      "totalMs": 2339.1,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 5,
+        "total_tokens": 35
+      },
+      "contentChars": 2,
+      "reasoningChars": 0,
+      "replyPreview": "ok",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 5,
+      "startedAt": "2026-12-29T15:18:11.882Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 2368,
+      "totalMs": 2381.4,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 5,
+        "total_tokens": 35
+      },
+      "contentChars": 2,
+      "reasoningChars": 0,
+      "replyPreview": "ok",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 6,
+      "startedAt": "2026-12-29T15:18:14.858Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 2348.6,
+      "totalMs": 2668,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 5,
+        "total_tokens": 35
+      },
+      "contentChars": 2,
+      "reasoningChars": 0,
+      "replyPreview": "ok",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 7,
+      "startedAt": "2026-12-29T15:18:17.983Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 2590.5,
+      "totalMs": 2823.4,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 5,
+        "total_tokens": 35
+      },
+      "contentChars": 2,
+      "reasoningChars": 0,
+      "replyPreview": "ok",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 8,
+      "startedAt": "2026-12-29T15:18:20.417Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "ttfbMs": 2094,
+      "totalMs": 2132.1,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 5,
+        "total_tokens": 35
+      },
+      "contentChars": 2,
+      "reasoningChars": 0,
+      "replyPreview": "ok",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "normalizedPath": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions"
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream",
+          "max_tokens"
+        ]
+      }
+    }
+  ]
+}

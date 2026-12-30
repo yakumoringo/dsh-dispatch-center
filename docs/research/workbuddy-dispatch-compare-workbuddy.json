@@ -1,0 +1,1066 @@
+{
+  "meta": {
+    "ticket": "wayfinder #5",
+    "executedAt": "2026-12-29T15:15:58.341Z",
+    "timezone": "Asia/Shanghai",
+    "nodeVersion": "v24.22.1",
+    "workbuddyVersion": "5.13.2",
+    "measurementEntry": "WorkBuddy 自定义模型同构最小请求复放（直接 HTTP SSE；不经 WorkBuddy UI/CLI agent 进程）",
+    "consistencyBoundary": [
+      "使用 ~/.workbuddy/models.json 中同一批 model id、baseURL、apiKey 与 useCustomProtocol=false 语义；URL 按 WorkBuddy normalizeChatCompletionsUrl 规则归一化。",
+      "请求头按 WorkBuddy requestHeaders：Content-Type/Accept/Authorization Bearer；不发送 tools/system/历史消息，不发送 store 或 stream_options。",
+      "请求体为 WorkBuddy buildRequest 的最小形状：model + messages（单条 user 文本，prompt 固定）+ stream:true；未设置 max_tokens/temperature/reasoning_effort（与 DSH dispatch_model 默认不传 reasoning_effort 的口径对齐）。",
+      "单次尝试：不包含 WorkBuddy CLI 的 8 次重试、20 分钟超时与客户端事件循环开销；失败率是单次请求的首尝失败率，不是 WorkBuddy 最终失败率。",
+      "首字延迟 ttfbMs=从发起 fetch 到首个含非空 content/reasoning_content 的 SSE 事件到达；totalMs=从 fetch 开始到流结束；不是 UI 渲染延迟。"
+    ],
+    "prompt": "只回复：pong",
+    "serial": true,
+    "gapMs": 300,
+    "timeoutMs": 120000,
+    "warmupRuns": 1,
+    "measuredRuns": 8,
+    "models": [
+      {
+        "id": "deepseek-v4.1-flash-1214",
+        "name": "阿里百炼deepseek-v4.1-flash-1214",
+        "vendor": "Custom",
+        "urlShape": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "useCustomProtocol": false,
+        "reasoningConfig": {
+          "defaultEffort": "high",
+          "supportedEfforts": [
+            "medium",
+            "low",
+            "high"
+          ],
+          "canDisableThinking": false
+        }
+      },
+      {
+        "id": "gpt-6.3-astra",
+        "name": "cherryAI-6.3astra",
+        "vendor": "Custom",
+        "urlShape": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "useCustomProtocol": false,
+        "reasoningConfig": {
+          "supportedEfforts": [
+            "low",
+            "medium",
+            "high"
+          ]
+        }
+      }
+    ]
+  },
+  "summary": {
+    "deepseek-v4.1-flash-1214": {
+      "total": 8,
+      "success": 8,
+      "successRate": 1,
+      "statusCounts": {
+        "200": 8
+      },
+      "ttfbMs": {
+        "n": 8,
+        "min": 267.9,
+        "p50": 328.5,
+        "p90": 565.1,
+        "max": 565.1,
+        "mean": 360.7125
+      },
+      "totalMs": {
+        "n": 8,
+        "min": 340.4,
+        "p50": 396.6,
+        "p90": 740.7,
+        "max": 740.7,
+        "mean": 491.3125
+      },
+      "errors": []
+    },
+    "gpt-6.3-astra": {
+      "total": 8,
+      "success": 8,
+      "successRate": 1,
+      "statusCounts": {
+        "200": 8
+      },
+      "ttfbMs": {
+        "n": 8,
+        "min": 2239.6,
+        "p50": 2451.7,
+        "p90": 3403.4,
+        "max": 3403.4,
+        "mean": 2557.55
+      },
+      "totalMs": {
+        "n": 8,
+        "min": 2278.3,
+        "p50": 2512.5,
+        "p90": 3606.3,
+        "max": 3606.3,
+        "mean": 2635.9625
+      },
+      "errors": []
+    }
+  },
+  "runs": [
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "warmup",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:15:24.138Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 408.6,
+      "firstChunkMs": 409,
+      "ttfbMs": 409.4,
+      "totalMs": 582.9,
+      "chunkCount": 8,
+      "sseEvents": 11,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 24,
+        "total_tokens": 59,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 35
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 20,
+          "text_tokens": 3
+        }
+      },
+      "contentChars": 4,
+      "reasoningChars": 76,
+      "replyPreview": "pong",
+      "reasoningPreview": "The user asks to reply only \"pong\". So I should respond exactly with \"pong\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:15:24.987Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 328.4,
+      "firstChunkMs": 328.5,
+      "ttfbMs": 328.5,
+      "totalMs": 540.5,
+      "chunkCount": 4,
+      "sseEvents": 12,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 32,
+        "total_tokens": 67,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 35
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 28,
+          "text_tokens": 3
+        }
+      },
+      "contentChars": 4,
+      "reasoningChars": 90,
+      "replyPreview": "pong",
+      "reasoningPreview": "The user says \"只回复：pong\" which means \"Only reply: pong\". So I should reply exactly \"pong\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 2,
+      "startedAt": "2026-12-29T15:15:25.685Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 338.3,
+      "firstChunkMs": 338.4,
+      "ttfbMs": 375.8,
+      "totalMs": 396.6,
+      "chunkCount": 4,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 4,
+        "total_tokens": 39,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 35
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "text_tokens": 3
+        }
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 3,
+      "startedAt": "2026-12-29T15:15:26.609Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 382.4,
+      "firstChunkMs": 382.5,
+      "ttfbMs": 382.6,
+      "totalMs": 619,
+      "chunkCount": 5,
+      "sseEvents": 12,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 32,
+        "total_tokens": 67,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 35
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 28,
+          "text_tokens": 3
+        }
+      },
+      "contentChars": 4,
+      "reasoningChars": 87,
+      "replyPreview": "pong",
+      "reasoningPreview": "The user says \"只回复：pong\" which means \"only reply: pong\". So I should just reply \"pong\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 4,
+      "startedAt": "2026-12-29T15:15:27.491Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 267.7,
+      "firstChunkMs": 267.8,
+      "ttfbMs": 267.9,
+      "totalMs": 567.3,
+      "chunkCount": 8,
+      "sseEvents": 12,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 32,
+        "total_tokens": 67,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 35
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 28,
+          "text_tokens": 3
+        }
+      },
+      "contentChars": 4,
+      "reasoningChars": 90,
+      "replyPreview": "pong",
+      "reasoningPreview": "The user says \"只回复：pong\" which means \"Only reply: pong\". So I should reply exactly \"pong\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 5,
+      "startedAt": "2026-12-29T15:15:28.537Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 565,
+      "firstChunkMs": 565,
+      "ttfbMs": 565.1,
+      "totalMs": 740.7,
+      "chunkCount": 6,
+      "sseEvents": 12,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 32,
+        "total_tokens": 67,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 35
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 28,
+          "text_tokens": 3
+        }
+      },
+      "contentChars": 4,
+      "reasoningChars": 90,
+      "replyPreview": "pong",
+      "reasoningPreview": "The user says \"只回复：pong\" which means \"Only reply: pong\". So I should reply exactly \"pong\".",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 6,
+      "startedAt": "2026-12-29T15:15:29.192Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 273.1,
+      "firstChunkMs": 273.2,
+      "ttfbMs": 306.5,
+      "totalMs": 340.4,
+      "chunkCount": 3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 4,
+        "total_tokens": 39,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 35
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "text_tokens": 3
+        }
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 7,
+      "startedAt": "2026-12-29T15:15:29.859Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 304.9,
+      "firstChunkMs": 305,
+      "ttfbMs": 345.4,
+      "totalMs": 365.5,
+      "chunkCount": 3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 4,
+        "total_tokens": 39,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 35
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "text_tokens": 3
+        }
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "deepseek-v4.1-flash-1214",
+      "modelName": "阿里百炼deepseek-v4.1-flash-1214",
+      "phase": "measured",
+      "runIndex": 8,
+      "startedAt": "2026-12-29T15:15:30.524Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 283.9,
+      "firstChunkMs": 284,
+      "ttfbMs": 313.9,
+      "totalMs": 360.5,
+      "chunkCount": 4,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 35,
+        "completion_tokens": 4,
+        "total_tokens": 39,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "image_tokens": 0,
+          "text_tokens": 35
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "text_tokens": 3
+        }
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+          "pathname": "/compatible-mode/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "warmup",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:15:34.480Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 3321.8,
+      "firstChunkMs": 3321.9,
+      "ttfbMs": 3322,
+      "totalMs": 3644.2,
+      "chunkCount": 4,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 1,
+      "startedAt": "2026-12-29T15:15:37.601Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 2614.4,
+      "firstChunkMs": 2614.5,
+      "ttfbMs": 2614.5,
+      "totalMs": 2810.9,
+      "chunkCount": 3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 2,
+      "startedAt": "2026-12-29T15:15:41.520Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 3403.3,
+      "firstChunkMs": 3403.4,
+      "ttfbMs": 3403.4,
+      "totalMs": 3606.3,
+      "chunkCount": 3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 3,
+      "startedAt": "2026-12-29T15:15:44.166Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 2333.8,
+      "firstChunkMs": 2333.9,
+      "ttfbMs": 2334,
+      "totalMs": 2334.2,
+      "chunkCount": 3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 4,
+      "startedAt": "2026-12-29T15:15:46.844Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 2374.6,
+      "firstChunkMs": 2374.6,
+      "ttfbMs": 2374.7,
+      "totalMs": 2374.9,
+      "chunkCount": 3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 5,
+      "startedAt": "2026-12-29T15:15:49.755Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 2557.3,
+      "firstChunkMs": 2557.3,
+      "ttfbMs": 2557.4,
+      "totalMs": 2597,
+      "chunkCount": 3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 6,
+      "startedAt": "2026-12-29T15:15:52.568Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 2451.6,
+      "firstChunkMs": 2451.7,
+      "ttfbMs": 2451.7,
+      "totalMs": 2512.5,
+      "chunkCount": 3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 7,
+      "startedAt": "2026-12-29T15:15:55.446Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 2485,
+      "firstChunkMs": 2485.1,
+      "ttfbMs": 2485.1,
+      "totalMs": 2573.6,
+      "chunkCount": 3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    },
+    {
+      "model": "gpt-6.3-astra",
+      "modelName": "cherryAI-6.3astra",
+      "phase": "measured",
+      "runIndex": 8,
+      "startedAt": "2026-12-29T15:15:58.032Z",
+      "success": true,
+      "httpStatus": 200,
+      "httpStatusText": "OK",
+      "headersMs": 2239.5,
+      "firstChunkMs": 2239.6,
+      "ttfbMs": 2239.6,
+      "totalMs": 2278.3,
+      "chunkCount": 3,
+      "sseEvents": 4,
+      "sawDone": true,
+      "finishReason": "stop",
+      "usage": {
+        "prompt_tokens": 10,
+        "completion_tokens": 5,
+        "total_tokens": 15
+      },
+      "contentChars": 4,
+      "reasoningChars": 0,
+      "replyPreview": "pong",
+      "reasoningPreview": "",
+      "error": null,
+      "rawErrorBody": null,
+      "request": {
+        "url": {
+          "protocol": "https:",
+          "host": "gptch.cloud",
+          "pathname": "/v1/chat/completions",
+          "hasQuery": false,
+          "hasHash": false
+        },
+        "bodyKeys": [
+          "model",
+          "messages",
+          "stream"
+        ],
+        "headersSent": [
+          "Content-Type",
+          "Accept",
+          "Authorization"
+        ]
+      }
+    }
+  ]
+}
