@@ -3,40 +3,112 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
-<title>模型号池 — dsh-dispatch</title>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F3F5F9" id="theme-color-meta">
+<title>调度中心 · 模型号池 — dsh-dispatch</title>
+<script>
+(function () {
+  var defaults = { theme: 'system', accent: 'default', density: 'standard', radius: 'soft', fontSize: 14, backdrop: 'glow', motion: 'system', overview: 'show' };
+  var themes = ['system', 'porcelain', 'orbit', 'pine', 'sand'];
+  var accents = ['default', 'blue', 'violet', 'cyan', 'green', 'orange', 'rose'];
+  var densities = ['compact', 'standard', 'spacious'];
+  var radii = ['sharp', 'medium', 'soft', 'round'];
+  var sizes = [13, 14, 15, 16];
+  var backdrops = ['plain', 'glow', 'grid'];
+  var motions = ['system', 'off'];
+  var overviews = ['show', 'hide'];
+  var accentPairs = {
+    blue: { light: ['#245EDB', '#FFFFFF'], dark: ['#82ABFF', '#101A30'] },
+    violet: { light: ['#6D3FD1', '#FFFFFF'], dark: ['#B7A0FF', '#17122A'] },
+    cyan: { light: ['#0A6E86', '#FFFFFF'], dark: ['#67D5EA', '#06212A'] },
+    green: { light: ['#16704C', '#FFFFFF'], dark: ['#57DAB0', '#09271D'] },
+    orange: { light: ['#A34B16', '#FFFFFF'], dark: ['#FFB56B', '#2A1605'] },
+    rose: { light: ['#B42B5B', '#FFFFFF'], dark: ['#FF96B7', '#2C0B17'] }
+  };
+  var defaultAccent = { porcelain: 'blue', orbit: 'blue', pine: 'green', sand: 'orange' };
+  var a = {};
+  for (var k in defaults) a[k] = defaults[k];
+  try {
+    var saved = JSON.parse(localStorage.getItem('dsh.dispatch.appearance.v1') || 'null');
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      if (themes.indexOf(saved.theme) >= 0) a.theme = saved.theme;
+      if (accents.indexOf(saved.accent) >= 0) a.accent = saved.accent;
+      if (densities.indexOf(saved.density) >= 0) a.density = saved.density;
+      if (radii.indexOf(saved.radius) >= 0) a.radius = saved.radius;
+      if ((typeof saved.fontSize === 'number' || typeof saved.fontSize === 'string') && sizes.indexOf(Number(saved.fontSize)) >= 0) a.fontSize = Number(saved.fontSize);
+      if (backdrops.indexOf(saved.backdrop) >= 0) a.backdrop = saved.backdrop;
+      if (motions.indexOf(saved.motion) >= 0) a.motion = saved.motion;
+      if (overviews.indexOf(saved.overview) >= 0) a.overview = saved.overview;
+    }
+  } catch (error) {}
+  var dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  var resolved = a.theme === 'system' ? (dark ? 'orbit' : 'porcelain') : a.theme;
+  var mode = (resolved === 'orbit' || resolved === 'pine') ? 'dark' : 'light';
+  var root = document.documentElement;
+  root.dataset.theme = resolved;
+  root.dataset.themePref = a.theme;
+  root.dataset.density = a.density;
+  root.dataset.radius = a.radius;
+  root.dataset.fontsize = String(a.fontSize);
+  root.dataset.backdrop = a.backdrop;
+  root.dataset.motion = a.motion;
+  root.dataset.overview = a.overview;
+  var accentKey = a.accent === 'default' ? defaultAccent[resolved] : a.accent;
+  var pair = accentPairs[accentKey] ? accentPairs[accentKey][mode] : null;
+  if (pair) {
+    var rgb = [parseInt(pair[0].slice(1, 3), 16), parseInt(pair[0].slice(3, 5), 16), parseInt(pair[0].slice(5, 7), 16)];
+    root.style.setProperty('--accent', pair[0]);
+    root.style.setProperty('--on-accent', pair[1]);
+    root.style.setProperty('--accent-hover', 'color-mix(in srgb, ' + pair[0] + ' 86%, ' + (mode === 'dark' ? '#ffffff' : '#000000') + ')');
+    root.style.setProperty('--accent-soft', 'rgba(' + rgb.join(',') + ',' + (mode === 'dark' ? '0.16' : '0.11') + ')');
+    root.style.setProperty('--accent-line', 'rgba(' + rgb.join(',') + ',' + (mode === 'dark' ? '0.42' : '0.34') + ')');
+  }
+})();
+</script>
 <style>
   /* ── 设计变量 ───────────────────────────────────────────── */
   :root {
-    --bg: #f4f6f8;
-    --panel: #ffffff;
-    --panel-2: #fbfcfd;
-    --panel-3: #f2f4f7;
-    --line: #e4e7ec;
-    --line-soft: #eef0f4;
-    --line-strong: #d3d9e1;
-    --text: #191c20;
-    --text-2: #454c55;
-    --muted: #6b7480;
-    --muted-2: #8d959f;
-    --accent: #2c5fd6;
-    --accent-hover: #2450b4;
-    --accent-soft: #eaf0fe;
-    --accent-line: #c3d4fb;
-    --danger: #c1382e;
-    --danger-soft: #fdeeec;
-    --ok: #1c7a56;
-    --ok-soft: #e6f4ec;
-    --warn: #9a5b06;
-    --warn-soft: #fdf2df;
+    color-scheme: light;
+    --bg: #F3F5F9;
+    --panel: #FFFFFF;
+    --panel-2: #F7F9FC;
+    --panel-3: #EAF0F7;
+    --line: #DCE3ED;
+    --line-soft: #E9EEF5;
+    --line-strong: #C9D4E2;
+    --text: #172033;
+    --text-2: #445169;
+    --muted: #586479;
+    --muted-2: #5F6B80;
+    --accent: #245EDB;
+    --accent-hover: #1C4FC2;
+    --accent-soft: rgba(36, 94, 219, .11);
+    --accent-line: rgba(36, 94, 219, .34);
+    --on-accent: #FFFFFF;
+    --danger: #BE3046;
+    --danger-soft: #FDEBED;
+    --ok: #08734E;
+    --ok-soft: #E4F5ED;
+    --warn: #925500;
+    --warn-soft: #FFF1DC;
+    --glass: rgba(255, 255, 255, .86);
+    --toast-bg: #1e2329;
+    --toast-text: #FFFFFF;
     --mono: "Cascadia Mono", "Consolas", ui-monospace, "SFMono-Regular", monospace;
     --sans: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
     --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px;
     --s5: 20px; --s6: 24px; --s8: 32px;
-    --r-xs: 6px; --r-sm: 8px; --r-md: 10px; --r-lg: 14px;
+    --r-xs: 5px; --r-sm: 8px; --r-md: 10px; --r-lg: 12px;
     --shadow-1: 0 1px 2px rgba(16, 24, 40, .05);
-    --shadow-2: 0 6px 18px -8px rgba(16, 24, 40, .22), 0 1px 2px rgba(16, 24, 40, .05);
+    --shadow-2: 0 8px 24px -12px rgba(16, 24, 40, .22), 0 1px 2px rgba(16, 24, 40, .05);
     --bar-h: 52px;
+    --btn-h: 32px;
+    --density-row-py: 7px;
+    --density-row-min: 42px;
+    --density-pad: 16px;
+    --density-gap: 12px;
+    --font-size: 14px;
+    --font-scale: 1;
   }
 
   *, *::before, *::after { box-sizing: border-box; }
@@ -62,7 +134,7 @@
     gap: var(--s2);
     height: var(--bar-h);
     padding: 0 var(--s5);
-    background: linear-gradient(180deg, #ffffff, #fbfcfe);
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
     border-bottom: 1px solid var(--line);
     box-shadow: 0 1px 0 rgba(16, 24, 40, .02);
   }
@@ -148,19 +220,19 @@
   button:active { transform: translateY(.5px); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button.primary {
-    color: #fff;
+    color: var(--on-accent);
     font-weight: 600;
     background: var(--accent);
     border-color: var(--accent);
-    box-shadow: 0 1px 2px rgba(44, 95, 214, .26);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 28%, transparent);
   }
-  button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: var(--on-accent); }
   button.ghost { color: var(--muted); background: transparent; border-color: transparent; }
   button.ghost:hover { color: var(--text-2); background: var(--panel-3); border-color: transparent; }
   button.btn-small { height: 26px; padding: 0 8px; font-size: 12px; border-radius: var(--r-xs); }
   button:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
   button:disabled:hover { background: var(--panel); color: var(--text-2); }
-  #refresh::before { content: "↻"; font-size: 14px; line-height: 1; margin-top: -1px; }
+  #refresh::before { content: none; }
 
   input, select, textarea {
     font: inherit;
@@ -260,11 +332,11 @@
   .price-cell { display: inline-flex; align-items: center; gap: 1px; flex: none; }
   .star {
     width: 15px; height: 18px; padding: 0;
-    color: #ccd3da; font: 400 13px/18px var(--mono);
+    color: var(--line-strong); font: 400 13px/18px var(--mono);
     background: none; border: 0; border-radius: 3px; cursor: pointer;
   }
   .star:hover { color: var(--accent); }
-  .star.on { color: var(--warn, #c8871a); }
+  .star.on { color: var(--warn); }
   .star:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .speed-box {
     flex: none; width: 88px; height: 24px; padding: 0 8px;
@@ -394,13 +466,13 @@
     transition: background .12s ease;
   }
   .row:last-child { border-bottom: 0; }
-  .row:hover { background: #fbfcfe; }
+  .row:hover { background: var(--panel-2); }
   .row > * { min-width: 0; }
   .row .spacer { flex: 1; min-width: var(--s2); }
   .grip {
     flex: none;
     padding: 0 1px;
-    color: #c2c9d2;
+    color: var(--line-strong);
     font-size: 14px;
     line-height: 1;
     letter-spacing: -2px;
@@ -469,7 +541,7 @@
   .row > button { flex: none; }
 
   /* 停用态：更明显的低对比 + 左侧灰条 + 角标 */
-  .row.off { background: #fafbfc; }
+  .row.off { background: var(--panel-2); }
   .row.off::before {
     content: "";
     position: absolute;
@@ -477,7 +549,7 @@
     width: 3px;
     background: var(--line-strong);
   }
-  .row.off:hover { background: #f7f8fa; }
+  .row.off:hover { background: var(--panel-3); }
   .row.off .who .name { color: var(--muted-2); font-weight: 500; }
   .row.off .who .name::before { background: var(--line-strong); opacity: 1; }
   .row.off .who .name::after {
@@ -491,8 +563,8 @@
     background: var(--panel-3);
     border-radius: var(--s1);
   }
-  .row.off .who .id, .row.off .rank, .row.off .grip { color: #aab2bb; }
-  .row.off .toggle { color: var(--muted-2); background: #f7f8fa; border-style: dashed; }
+  .row.off .who .id, .row.off .rank, .row.off .grip { color: var(--muted-2); }
+  .row.off .toggle { color: var(--muted-2); background: var(--panel-3); border-style: dashed; }
 
   /* 拖拽态 */
   .row.dragging { opacity: .4; background: var(--accent-soft); }
@@ -560,7 +632,7 @@
     background: var(--panel-3);
     border-radius: 999px;
   }
-  .tool-nav-item:hover .tool-nav-count { color: var(--accent); background: #fff; }
+  .tool-nav-item:hover .tool-nav-count { color: var(--accent); background: var(--panel); }
 
   .tool-list {
     display: grid;
@@ -587,7 +659,7 @@
     transition: background .12s ease;
   }
   .tool-row:last-child { border-bottom: 0; }
-  .tool-row:hover { background: #fbfcfe; }
+  .tool-row:hover { background: var(--panel-2); }
   .tool-name-line { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
   .tool-name {
     min-width: 0;
@@ -654,7 +726,7 @@
     white-space: nowrap;
   }
   .mrow .row-actions { display: flex; gap: 6px; flex: none; }
-  .chip.status-on { color: var(--ok); background: var(--ok-soft); border-color: #b9e6d0; }
+  .chip.status-on { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 32%, var(--panel)); }
   .badge {
     flex: none;
     padding: 1px 8px;
@@ -666,8 +738,8 @@
     border-radius: 999px;
     white-space: nowrap;
   }
-  .badge.settings { color: #0f6b46; background: #e6f6ee; border-color: #b9e6d0; }
-  .badge.pool { color: #7a4b00; background: #fdf3e2; border-color: #f0d9ae; }
+  .badge.settings { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 32%, var(--panel)); }
+  .badge.pool { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 32%, var(--panel)); }
   .model-edit {
     display: grid;
     gap: 8px;
@@ -813,7 +885,7 @@
     align-items: center;
     gap: var(--s3);
     padding: 9px var(--s5);
-    background: rgba(255, 255, 255, .93);
+    background: var(--glass);
     -webkit-backdrop-filter: blur(10px);
     backdrop-filter: blur(10px);
     border-top: 1px solid var(--line);
@@ -841,7 +913,7 @@
   #revert { color: var(--muted); border-color: var(--line); background: transparent; }
   #revert:hover { color: var(--text-2); border-color: var(--line-strong); background: var(--panel-3); }
   #revert:disabled { opacity: .4; }
-  body.is-dirty #save:not(:disabled) { box-shadow: 0 0 0 3px var(--accent-soft), 0 1px 2px rgba(44, 95, 214, .3); }
+  body.is-dirty #save:not(:disabled) { box-shadow: 0 0 0 3px var(--accent-soft), 0 1px 2px color-mix(in srgb, var(--accent) 32%, transparent); }
 
   /* ── 提示条 ─────────────────────────────────────────────── */
   #toast {
@@ -851,10 +923,10 @@
     z-index: 8;
     max-width: min(380px, calc(100vw - 32px));
     padding: 8px 13px;
-    color: #fff;
+    color: var(--toast-text);
     font-size: 12.5px;
     line-height: 1.5;
-    background: #1e2329;
+    background: var(--toast-bg);
     border-radius: var(--r-sm);
     box-shadow: var(--shadow-2);
     opacity: 0;
@@ -908,9 +980,7 @@
   }
   /* ── 收尾打磨：层次、悬停与焦点 ───────────────────────────── */
   body {
-    background:
-      radial-gradient(1200px 380px at 50% -160px, #ffffff 0%, rgba(255, 255, 255, 0) 70%),
-      var(--bg);
+    background: var(--bg);
   }
   #panel-pool, #panel-settings { max-width: 960px; }
   .group {
@@ -927,48 +997,625 @@
     border-left: 3px solid var(--accent-line);
     border-radius: 0 var(--r-xs) var(--r-xs) 0;
   }
-  .group-head .chip { background: #fff; }
+  .group-head .chip { background: var(--panel); }
   .tool-summary { font-size: 13px; }
   .savebar {
-    background: rgba(255, 255, 255, .86);
+    background: var(--glass);
     backdrop-filter: blur(10px) saturate(1.2);
     -webkit-backdrop-filter: blur(10px) saturate(1.2);
   }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: #cfd6de; border: 3px solid transparent; background-clip: content-box; border-radius: 999px; }
-  ::-webkit-scrollbar-thumb:hover { background: #b7c0cb; border: 2px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb { background: var(--line-strong); border: 3px solid transparent; background-clip: content-box; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted-2); border: 2px solid transparent; background-clip: content-box; }
   ::-webkit-scrollbar-track { background: transparent; }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
+
+  /* ═══════════════════════════════════════════════════════════
+     调度控制台重设计 · 主题令牌 / 可定制外观 / 概览与抽屉
+     ═══════════════════════════════════════════════════════════ */
+  :root {
+    --ambient: radial-gradient(1100px 420px at 10% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 65%), radial-gradient(900px 360px at 96% -6%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 68%);
+    --on-danger: #FFFFFF;
+  }
+  :root[data-theme="orbit"] {
+    color-scheme: dark;
+    --bg: #0C1018;
+    --panel: #141B27;
+    --panel-2: #1A2332;
+    --panel-3: #243044;
+    --line: #2C384B;
+    --line-soft: #202B3B;
+    --line-strong: #3A4A62;
+    --text: #EDF2FC;
+    --text-2: #BAC6DA;
+    --muted: #93A3BC;
+    --muted-2: #8E9FB9;
+    --accent: #82ABFF;
+    --accent-hover: #A8C4FF;
+    --accent-soft: rgba(130, 171, 255, .16);
+    --accent-line: rgba(130, 171, 255, .42);
+    --on-accent: #101A30;
+    --danger: #FF8492;
+    --danger-soft: #3A1B22;
+    --on-danger: #2B0B11;
+    --ok: #54D9A1;
+    --ok-soft: #11352B;
+    --warn: #F4BD62;
+    --warn-soft: #3A2C14;
+    --glass: rgba(20, 27, 39, .86);
+    --toast-bg: #243044;
+    --toast-text: #EDF2FC;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, .25);
+    --shadow-2: 0 10px 28px -14px rgba(0, 0, 0, .62), 0 1px 2px rgba(0, 0, 0, .24);
+  }
+  :root[data-theme="pine"] {
+    color-scheme: dark;
+    --bg: #0C1715;
+    --panel: #142320;
+    --panel-2: #1B2D29;
+    --panel-3: #263C36;
+    --line: #30483F;
+    --line-soft: #223733;
+    --line-strong: #3F5C51;
+    --text: #E8F5EF;
+    --text-2: #B3CEC3;
+    --muted: #91ADA2;
+    --muted-2: #8EACA2;
+    --accent: #57DAB0;
+    --accent-hover: #7BE3C0;
+    --accent-soft: rgba(87, 218, 176, .15);
+    --accent-line: rgba(87, 218, 176, .38);
+    --on-accent: #09271D;
+    --danger: #FF9191;
+    --danger-soft: #3D1D1D;
+    --on-danger: #2A0B0B;
+    --ok: #74DFAB;
+    --ok-soft: #15392B;
+    --warn: #EBC477;
+    --warn-soft: #3C2F16;
+    --glass: rgba(20, 35, 32, .86);
+    --toast-bg: #263C36;
+    --toast-text: #E8F5EF;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, .24);
+    --shadow-2: 0 10px 28px -14px rgba(0, 0, 0, .58), 0 1px 2px rgba(0, 0, 0, .22);
+  }
+  :root[data-theme="sand"] {
+    color-scheme: light;
+    --bg: #F6F3EC;
+    --panel: #FFFEFA;
+    --panel-2: #F9F6EF;
+    --panel-3: #EFE9DD;
+    --line: #E1D9CA;
+    --line-soft: #ECE6DA;
+    --line-strong: #CFC4B1;
+    --text: #302A22;
+    --text-2: #594F43;
+    --muted: #6B5F51;
+    --muted-2: #6E6254;
+    --accent: #A34B16;
+    --accent-hover: #8A3F11;
+    --accent-soft: rgba(163, 75, 22, .11);
+    --accent-line: rgba(163, 75, 22, .32);
+    --on-accent: #FFFFFF;
+    --danger: #B12D35;
+    --danger-soft: #FBE7E5;
+    --on-danger: #FFFFFF;
+    --ok: #176B45;
+    --ok-soft: #E5F2EB;
+    --warn: #865000;
+    --warn-soft: #FBEFD9;
+    --glass: rgba(255, 254, 250, .88);
+    --toast-bg: #302A22;
+    --toast-text: #FFFEFA;
+    --shadow-1: 0 1px 2px rgba(80, 60, 30, .06);
+    --shadow-2: 0 8px 24px -12px rgba(80, 60, 30, .22), 0 1px 2px rgba(80, 60, 30, .05);
+  }
+
+  /* 圆角 / 密度 / 字号 */
+  :root[data-radius="sharp"] { --r-xs: 2px; --r-sm: 4px; --r-md: 5px; --r-lg: 6px; }
+  :root[data-radius="medium"] { --r-xs: 4px; --r-sm: 6px; --r-md: 8px; --r-lg: 10px; }
+  :root[data-radius="soft"] { --r-xs: 5px; --r-sm: 8px; --r-md: 10px; --r-lg: 12px; }
+  :root[data-radius="round"] { --r-xs: 8px; --r-sm: 12px; --r-md: 16px; --r-lg: 20px; }
+  :root[data-density="compact"] { --bar-h: 48px; --btn-h: 29px; --density-row-py: 4px; --density-row-min: 36px; --density-pad: 12px; --density-gap: 8px; }
+  :root[data-density="standard"] { --bar-h: 52px; --btn-h: 32px; --density-row-py: 7px; --density-row-min: 42px; --density-pad: 16px; --density-gap: 12px; }
+  :root[data-density="spacious"] { --bar-h: 58px; --btn-h: 36px; --density-row-py: 10px; --density-row-min: 48px; --density-pad: 22px; --density-gap: 14px; }
+  :root[data-fontsize="13"] { --font-size: 13px; --font-scale: .93; }
+  :root[data-fontsize="14"] { --font-size: 14px; --font-scale: 1; }
+  :root[data-fontsize="15"] { --font-size: 15px; --font-scale: 1.07; }
+  :root[data-fontsize="16"] { --font-size: 16px; --font-scale: 1.14; }
+
+  body {
+    background-color: var(--bg);
+    background-image: var(--ambient);
+    background-attachment: fixed;
+    font-family: var(--sans);
+    font-size: var(--font-size);
+    transition: background-color .18s ease, color .18s ease;
+  }
+  :root[data-backdrop="plain"] body { background-image: none; }
+  :root[data-backdrop="glow"] body { background-image: var(--ambient); }
+  :root[data-backdrop="grid"] body {
+    background-image:
+      linear-gradient(color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px),
+      var(--ambient);
+    background-size: 34px 34px, 34px 34px, auto;
+    background-position: 0 0, 0 0, center top;
+  }
+  :root[data-motion="off"] *,
+  :root[data-motion="off"] *::before,
+  :root[data-motion="off"] *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+  :root[data-overview="hide"] .overview { display: none; }
+
+  .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+  .icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* 顶栏与标签 */
+  header {
+    height: var(--bar-h);
+    padding: 0 clamp(16px, 3vw, 32px);
+    gap: 10px;
+    background: linear-gradient(180deg, var(--panel), var(--panel-2));
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--line) 55%, transparent);
+  }
+  .brand-mark {
+    width: 31px; height: 31px;
+    border-radius: calc(var(--r-sm) + 2px);
+    background: linear-gradient(145deg, var(--accent-soft), var(--panel));
+    border-color: var(--accent-line);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--panel) 70%, white);
+  }
+  header h1 { font-size: calc(15px * var(--font-scale)); font-weight: 700; letter-spacing: -.01em; }
+  header h1 .sub { background: var(--panel-3); border-color: var(--line-soft); color: var(--muted); }
+  .header-btn { gap: 6px; padding: 0 10px; background: transparent; border-color: transparent; color: var(--muted); }
+  .header-btn:hover { background: var(--panel-3); color: var(--text); }
+  #appearance-open { background: var(--panel); border-color: var(--line); color: var(--text-2); box-shadow: var(--shadow-1); }
+  #appearance-open:hover { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+  #appearance-open[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+  #port-chip { font-family: var(--mono); }
+  #port-chip::before { box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  nav {
+    padding: 0 clamp(16px, 3vw, 32px);
+    gap: 4px;
+    background: var(--panel);
+  }
+  nav button {
+    height: 40px;
+    gap: 7px;
+    padding: 0 14px;
+    font-size: calc(13px * var(--font-scale));
+    border-radius: 0;
+  }
+  nav button[aria-selected="true"] { color: var(--accent); }
+  nav button[aria-selected="true"]::after { left: 12px; right: 14px; height: 2.5px; }
+  nav button:focus-visible { outline-offset: -3px; border-radius: var(--r-xs); }
+  .nav-count {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 20px; height: 18px; padding: 0 6px;
+    font: 600 calc(10.5px * var(--font-scale))/1 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    background: var(--panel-3);
+    border: 1px solid var(--line-soft);
+    border-radius: 999px;
+  }
+  nav button[aria-selected="true"] .nav-count { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+
+  /* 版心与页面标题 */
+  main {
+    max-width: 1520px;
+    padding: var(--density-pad) clamp(16px, 3vw, 32px) 112px;
+  }
+  #panel-pool, #panel-settings { max-width: none; }
+  .page-head {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 16px;
+    margin: 2px 0 14px;
+  }
+  .page-head .eyebrow,
+  .appearance-drawer .eyebrow {
+    display: block; margin-bottom: 5px;
+    color: var(--accent);
+    font: 700 calc(10px * var(--font-scale))/1.2 var(--mono);
+    letter-spacing: .14em;
+  }
+  .page-head h2 { margin: 0; font-size: calc(23px * var(--font-scale)); line-height: 1.2; font-weight: 700; letter-spacing: -.025em; }
+  .page-head p { margin: 5px 0 0; color: var(--muted); font-size: calc(12.5px * var(--font-scale)); }
+  .page-head-note {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding-bottom: 4px;
+    color: var(--muted); font-size: calc(11.5px * var(--font-scale)); white-space: nowrap;
+  }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); flex: none; }
+  .live-dot.warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+
+  /* 概览统计卡 */
+  .overview {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--density-gap);
+    margin-bottom: var(--density-gap);
+  }
+  .overview.overview-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat-card {
+    position: relative;
+    display: flex; flex-direction: column; gap: 7px;
+    min-width: 0;
+    padding: 13px 15px 12px;
+    background: linear-gradient(155deg, var(--panel), color-mix(in srgb, var(--panel) 82%, var(--panel-2)));
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-1);
+    overflow: hidden;
+    transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+  }
+  .stat-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow-2); transform: translateY(-1px); }
+  .stat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .stat-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: calc(11.5px * var(--font-scale)); font-weight: 600; letter-spacing: .02em; }
+  .stat-ico {
+    width: 26px; height: 26px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--accent); background: var(--accent-soft);
+    border: 1px solid var(--accent-line); border-radius: var(--r-sm);
+  }
+  .stat-ico .icon { width: 14px; height: 14px; }
+  .stat-value {
+    display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--text);
+    font: 700 calc(22px * var(--font-scale))/1.12 var(--mono);
+    font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+  }
+  .stat-sub { color: var(--muted-2); font-size: calc(11px * var(--font-scale)); line-height: 1.4; }
+  .stat-sub b { color: var(--text-2); font-weight: 600; }
+  .stat-bar { height: 4px; margin-top: 2px; border-radius: 999px; background: var(--panel-3); overflow: hidden; }
+  .stat-bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 62%, var(--ok))); transition: width .25s ease; }
+  .stat-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
+  .link-btn { height: auto; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: calc(11.5px * var(--font-scale)); font-weight: 600; }
+  .link-btn:hover { background: transparent; color: var(--accent-hover); text-decoration: underline; text-underline-offset: 2px; }
+  .stat-card.is-warn { border-color: color-mix(in srgb, var(--warn) 42%, var(--line)); }
+  .stat-card.is-warn .stat-ico { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+  .stat-card.is-on .stat-ico { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+  .stat-card.is-on .stat-value { color: var(--ok); }
+
+  /* 卡片、控件与密度 */
+  .toolbar-card { padding: 13px 14px; margin-bottom: var(--density-gap); border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
+  .toolbar-row { gap: 10px; }
+  .toolbar-meta { margin-top: 10px; padding-top: 9px; }
+  .toolbar-tip { font-size: calc(11.5px * var(--font-scale)); }
+  .text-warn { color: var(--warn); }
+  .group, .card { margin-bottom: var(--density-gap); box-shadow: var(--shadow-1); }
+  .group-head { padding: calc(var(--density-row-py) + 2px) 12px calc(var(--density-row-py) + 2px) 16px; background: linear-gradient(180deg, var(--panel-2), var(--panel)); }
+  .group-head strong { font-size: calc(15px * var(--font-scale)); }
+  .group-head .sub, .group-head .chip { font-size: calc(10.5px * var(--font-scale)); }
+  .card-head { padding: 11px 16px; }
+  .card-head h2 { font-size: calc(11px * var(--font-scale)); color: var(--accent); }
+  .card-head p { font-size: calc(11.5px * var(--font-scale)); color: var(--muted); }
+  .form-row { padding: var(--density-pad) 16px; }
+  .note { font-size: calc(11.5px * var(--font-scale)); }
+  .form-title { font-size: calc(13px * var(--font-scale)); }
+  .note code { font-size: calc(11px * var(--font-scale)); }
+  .row { min-height: var(--density-row-min); padding: var(--density-row-py) 14px; }
+  .mrow { padding: calc(var(--density-row-py) + 2px) 14px; }
+  .tool-row { padding: calc(var(--density-row-py) + 2px) 14px calc(var(--density-row-py) + 3px); }
+  .who .name { font-size: calc(13.5px * var(--font-scale)); }
+  .who select.owner-select {
+    align-self: flex-start;
+    width: auto;
+    max-width: 100%;
+    height: 22px;
+    padding: 0 22px 0 8px;
+    font-size: calc(10.5px * var(--font-scale));
+    line-height: 1;
+    background-position: calc(100% - 11px) 52%, calc(100% - 7px) 52%;
+    background-size: 4px 4px, 4px 4px;
+  }
+  .chip, .badge { font-size: calc(11px * var(--font-scale)); }
+  .button, button { height: var(--btn-h); }
+  button.btn-small { height: calc(var(--btn-h) - 6px); font-size: calc(12px * var(--font-scale)); }
+  button, input, select, textarea { font-size: calc(13px * var(--font-scale)); }
+  select { height: calc(var(--btn-h) + 2px); }
+  .field-mini > span { font-size: calc(10.5px * var(--font-scale)); }
+  .tool-summary { font-size: calc(12.5px * var(--font-scale)); }
+  .tool-args, .tool-example { font-size: calc(11px * var(--font-scale)); }
+  .group-note { font-size: calc(12px * var(--font-scale)); }
+  .tools-rail { top: calc(var(--bar-h) + var(--density-gap)); }
+  .savebar {
+    padding: 10px clamp(16px, 3vw, 32px);
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    background: var(--glass);
+    border-top-color: var(--line);
+    box-shadow: 0 -10px 26px -20px color-mix(in srgb, var(--text) 36%, transparent);
+  }
+  .savebar .hint { font-size: calc(12px * var(--font-scale)); }
+  #toast { z-index: 40; color: var(--toast-text); background: var(--toast-bg); font-size: calc(12.5px * var(--font-scale)); }
+  #toast.error { color: var(--on-danger); background: var(--danger); }
+  .chip.warn, .badge.warn { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 34%, var(--panel)); }
+  .chip.ok, .badge.ok { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 34%, var(--panel)); }
+  .appearance-entry .form-title { display: inline-flex; align-items: center; gap: 6px; }
+  .card[id] { scroll-margin-top: calc(var(--bar-h) + 16px); }
+
+  /* 外观抽屉 */
+  .drawer-backdrop {
+    position: fixed; inset: 0; z-index: 20;
+    background: rgba(4, 8, 14, .56);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+  }
+  .appearance-drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; z-index: 21;
+    width: min(404px, 100vw);
+    display: flex; flex-direction: column;
+    color: var(--text);
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    box-shadow: -20px 0 54px -26px rgba(0, 0, 0, .55);
+    animation: drawer-in .2s ease both;
+  }
+  @keyframes drawer-in { from { transform: translateX(22px); opacity: .4; } to { transform: none; opacity: 1; } }
+  .drawer-head {
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    padding: 20px 20px 14px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .drawer-head h2 { margin: 0; font-size: calc(20px * var(--font-scale)); line-height: 1.2; letter-spacing: -.02em; }
+  .drawer-head p { margin: 5px 0 0; color: var(--muted); font-size: calc(11.5px * var(--font-scale)); }
+  .drawer-close { flex: none; width: 34px; height: 34px; padding: 0; border-radius: calc(var(--r-sm) + 1px); }
+  .drawer-close .icon { width: 18px; height: 18px; }
+  .drawer-body { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 18px; padding: 16px 20px 18px; }
+  .appearance-preview { padding: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+  .preview-bar { display: flex; align-items: center; gap: 5px; padding: 5px 7px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); }
+  .preview-dot { width: 8px; height: 8px; border-radius: 3px; background: var(--accent); }
+  .preview-title { width: 42px; height: 5px; border-radius: 99px; background: var(--text-2); opacity: .65; }
+  .preview-chip { margin-left: auto; width: 24px; height: 5px; border-radius: 99px; background: var(--accent-soft); border: 1px solid var(--accent-line); }
+  .preview-body { display: grid; grid-template-columns: 36px 1fr; gap: 7px; margin-top: 7px; }
+  .preview-side { display: flex; flex-direction: column; gap: 5px; padding: 7px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); }
+  .preview-side span { display: block; height: 4px; border-radius: 99px; background: var(--line-strong); opacity: .7; }
+  .preview-side span.active { background: var(--accent); opacity: 1; }
+  .preview-main { display: flex; flex-direction: column; gap: 7px; }
+  .preview-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .preview-stats span { display: block; height: 24px; border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--line); }
+  .preview-stats span:nth-child(2) { background: linear-gradient(180deg, var(--panel), var(--accent-soft)); border-color: var(--accent-line); }
+  .preview-panel { display: flex; flex-direction: column; gap: 5px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); }
+  .preview-line { width: 80%; height: 4px; border-radius: 99px; background: var(--line-strong); opacity: .65; }
+  .preview-line.short { width: 52%; }
+  .preview-btn { align-self: flex-end; width: 34px; height: 12px; border-radius: 6px; background: var(--accent); }
+  .preview-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); font-size: calc(11px * var(--font-scale)); }
+  .appearance-section { display: flex; flex-direction: column; gap: 9px; }
+  .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .section-heading h3 { margin: 0; font-size: calc(12.5px * var(--font-scale)); font-weight: 700; letter-spacing: .02em; }
+  .section-heading > span { color: var(--muted-2); font-size: calc(11px * var(--font-scale)); text-align: right; }
+  .theme-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .theme-option {
+    display: flex; align-items: center; justify-content: flex-start; gap: 9px;
+    height: auto; min-height: 46px; padding: 8px 9px;
+    text-align: left;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+  }
+  .theme-option:hover { background: var(--panel-3); border-color: var(--line-strong); }
+  .theme-option[aria-checked="true"] { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .theme-option[aria-checked="true"]::after { content: "✓"; margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 700; }
+  .theme-option[data-value="system"] { grid-column: 1 / -1; }
+  .theme-name { display: flex; flex-direction: column; gap: 1px; color: var(--text); font-size: calc(12px * var(--font-scale)); font-weight: 600; line-height: 1.3; }
+  .theme-name small { color: var(--muted-2); font-size: calc(10px * var(--font-scale)); font-weight: 400; }
+  .theme-swatch {
+    position: relative; flex: none; width: 44px; height: 30px; overflow: hidden;
+    background: var(--sw-bg, #F3F5F9);
+    border: 1px solid rgba(128, 128, 128, .28);
+    border-radius: 6px;
+  }
+  .theme-swatch::before {
+    content: ""; position: absolute; inset: 0 0 0 42%;
+    background: var(--sw-panel, #FFFFFF);
+    border-left: 1px solid rgba(128, 128, 128, .2);
+  }
+  .theme-swatch::after {
+    content: ""; position: absolute; left: 6px; right: 15px; bottom: 6px; height: 5px;
+    background: var(--sw-accent, #245EDB);
+    border-radius: 2px;
+    box-shadow: 0 -8px 0 -1px var(--sw-line, #C9D4E2);
+  }
+  .theme-option[data-value="porcelain"] { --sw-bg: #F3F5F9; --sw-panel: #FFFFFF; --sw-accent: #245EDB; --sw-line: #C9D4E2; }
+  .theme-option[data-value="orbit"] { --sw-bg: #0C1018; --sw-panel: #141B27; --sw-accent: #82ABFF; --sw-line: #3A4A62; }
+  .theme-option[data-value="pine"] { --sw-bg: #0C1715; --sw-panel: #142320; --sw-accent: #57DAB0; --sw-line: #3F5C51; }
+  .theme-option[data-value="sand"] { --sw-bg: #F6F3EC; --sw-panel: #FFFEFA; --sw-accent: #A34B16; --sw-line: #CFC4B1; }
+  .theme-option[data-value="system"] .theme-swatch { background: linear-gradient(90deg, #F3F5F9 0 50%, #0C1018 50% 100%); }
+  .theme-option[data-value="system"] .theme-swatch::before { inset: 0; background: linear-gradient(90deg, transparent 0 50%, #141B27 50% 100%); border: 0; opacity: .68; }
+  .theme-option[data-value="system"] .theme-swatch::after { background: linear-gradient(90deg, #245EDB 0 50%, #82ABFF 50% 100%); box-shadow: none; height: 6px; bottom: 7px; }
+  .accent-options { display: flex; flex-wrap: wrap; gap: 4px; }
+  .accent-option {
+    display: inline-flex; flex-direction: column; align-items: center; gap: 4px;
+    height: auto; min-width: 42px; padding: 5px 5px 4px;
+    color: var(--muted); font-size: calc(10.5px * var(--font-scale));
+    background: transparent; border: 1px solid transparent; border-radius: var(--r-md);
+  }
+  .accent-option:hover { color: var(--text); background: var(--panel-3); }
+  .accent-option[aria-checked="true"] { color: var(--text); background: var(--panel-2); border-color: var(--line); }
+  .accent-dot { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, var(--dot-l, #245EDB) 50%, var(--dot-d, #82ABFF) 50%); box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .25); }
+  .accent-option[aria-checked="true"] .accent-dot { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent); }
+  .accent-option[data-value="default"] .accent-dot { background: conic-gradient(from 220deg, var(--accent) 0 50%, var(--panel-3) 50% 100%); }
+  .accent-option[data-value="blue"] { --dot-l: #245EDB; --dot-d: #82ABFF; }
+  .accent-option[data-value="violet"] { --dot-l: #6D3FD1; --dot-d: #B7A0FF; }
+  .accent-option[data-value="cyan"] { --dot-l: #0A6E86; --dot-d: #67D5EA; }
+  .accent-option[data-value="green"] { --dot-l: #16704C; --dot-d: #57DAB0; }
+  .accent-option[data-value="orange"] { --dot-l: #A34B16; --dot-d: #FFB56B; }
+  .accent-option[data-value="rose"] { --dot-l: #B42B5B; --dot-d: #FF96B7; }
+  .segmented { display: inline-flex; flex-wrap: wrap; gap: 3px; width: fit-content; padding: 3px; background: var(--panel-3); border: 1px solid var(--line-soft); border-radius: var(--r-md); }
+  .segmented button {
+    height: 28px; padding: 0 10px;
+    color: var(--muted); font-size: calc(11.5px * var(--font-scale)); font-weight: 500;
+    background: transparent; border: 1px solid transparent; border-radius: calc(var(--r-sm) - 1px);
+  }
+  .segmented button:hover { color: var(--text); background: color-mix(in srgb, var(--panel) 55%, transparent); }
+  .segmented button[aria-checked="true"] { color: var(--text); font-weight: 600; background: var(--panel); border-color: var(--line); box-shadow: var(--shadow-1); }
+  .appearance-more { padding-top: 12px; border-top: 1px solid var(--line-soft); }
+  .appearance-more summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; color: var(--text); font-size: calc(12.5px * var(--font-scale)); font-weight: 650; list-style: none; }
+  .appearance-more summary::-webkit-details-marker { display: none; }
+  .appearance-more summary::before { content: "▸"; display: inline-block; color: var(--accent); font-size: 11px; transition: transform .15s ease; }
+  .appearance-more[open] summary::before { transform: rotate(90deg); }
+  .appearance-more summary span { color: var(--muted-2); font-size: calc(11px * var(--font-scale)); font-weight: 400; }
+  .appearance-more-grid { display: flex; flex-direction: column; gap: 11px; margin-top: 12px; }
+  .appearance-field { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 8px; align-items: center; }
+  .appearance-field > label { color: var(--text-2); font-size: calc(11.5px * var(--font-scale)); }
+  .drawer-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 20px max(12px, env(safe-area-inset-bottom));
+    background: var(--panel-2);
+    border-top: 1px solid var(--line-soft);
+  }
+  .drawer-foot #appearance-reset { color: var(--muted); border-color: var(--line); background: transparent; }
+  .drawer-foot #appearance-reset:hover { color: var(--text); background: var(--panel-3); }
+  body.appearance-open { overflow: hidden; }
+
+  @media (max-width: 1100px) {
+    .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .overview.overview-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    header { padding: 0 20px; }
+    nav { padding: 0 20px; overflow-x: auto; }
+    main { padding: var(--density-pad) 20px 112px; }
+    .savebar { padding-left: 20px; padding-right: 20px; }
+    .tools-rail { top: calc(var(--bar-h) + var(--density-gap)); }
+  }
+  @media (max-width: 760px) {
+    header { padding: 0 12px; gap: 8px; }
+    nav { padding: 0 12px; }
+    nav button { padding: 0 11px; }
+    main { padding: var(--density-pad) 12px 112px; }
+    .savebar { padding-left: 12px; padding-right: 12px; }
+    .page-head { align-items: flex-start; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+    .page-head-note { padding-bottom: 0; white-space: normal; }
+    .overview, .overview.overview-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .stat-card { padding: 11px 12px 10px; }
+    .stat-value { font-size: calc(19px * var(--font-scale)); }
+    .toolbar-card { padding: 11px; }
+    .appearance-drawer {
+      top: auto; left: 0; right: 0; width: 100%; max-height: 90vh;
+      border-left: 0; border-top: 1px solid var(--line);
+      border-radius: var(--r-lg) var(--r-lg) 0 0;
+      animation: sheet-in .2s ease both;
+      box-shadow: 0 -20px 54px -24px rgba(0, 0, 0, .55);
+    }
+    @keyframes sheet-in { from { transform: translateY(24px); opacity: .4; } to { transform: none; opacity: 1; } }
+    .drawer-head { padding: 16px 16px 12px; }
+    .drawer-body { padding: 14px 16px 16px; }
+    .drawer-foot { padding-left: 16px; padding-right: 16px; }
+  }
+  @media (max-width: 460px) {
+    header h1 .sub { display: none; }
+    .header-btn span { display: none; }
+    .header-btn { width: 34px; padding: 0; }
+    #port-chip { font-size: 10.5px; padding-left: 7px; padding-right: 7px; }
+    .nav-count { min-width: 18px; padding: 0 5px; }
+    .page-head { margin: 0 0 8px; gap: 4px; }
+    .page-head .eyebrow { margin-bottom: 3px; }
+    .page-head p { font-size: calc(11.5px * var(--font-scale)); }
+    .overview, .overview.overview-3 { gap: 6px; margin-bottom: 8px; }
+    .stat-card { padding: 9px 10px 8px; gap: 5px; }
+    .stat-bar { height: 3px; margin-top: 0; }
+    .toolbar-actions { gap: 6px; }
+    .toolbar-meta { flex-wrap: wrap; }
+    .stat-top { gap: 5px; }
+    .stat-ico { width: 23px; height: 23px; }
+    .stat-label { font-size: calc(10.5px * var(--font-scale)); }
+    #panel-pool .toolbar-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    #panel-pool .toolbar-row > .toolbar-actions { grid-column: 1 / -1; }
+    .appearance-field { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  }
+
 </style>
 </head>
 <body>
+<svg class="icon-sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.2"/><circle cx="19" cy="5.5" r="2.2"/><circle cx="19" cy="18.5" r="2.2"/><path d="M7.2 12h4.2c2 0 3.6-1.6 5.4-4.3M11.4 12c1.8 2.7 3.4 4.3 5.4 4.3"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h8m4 0h4M4 12h3m4 0h9M4 18h11m4 0h1"/><circle cx="14" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+  <symbol id="i-tools" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L4 17l3 3 5.5-5.5a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.5-.3-.3-2.5 2.2-2.6Z"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 1.5-3.3 1.7 1.7 0 0 1 1.3-2.8H18a3 3 0 0 0 3-3A9 9 0 0 0 12 3Z"/><circle cx="7.6" cy="10" r="1"/><circle cx="10.4" cy="6.8" r="1"/><circle cx="15" cy="6.8" r="1"/><circle cx="17.4" cy="10.5" r="1"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-4M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.7 4M20 20v-4h-4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.2 4.2L19 6.5"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-8 12h6l-1 8 8-12h-6l1-8Z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 14 4-4"/><circle cx="12" cy="14" r="1"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 7 5 5-5 5M12 17h7"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.6 2.9 8 7 10 4.1-2 7-5.4 7-10V6l-7-3Z"/><path d="m9 12 2.2 2.2L15.2 10"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7" ry="3"/><path d="M5 5.5v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6M5 11.5v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+</svg>
 <header>
   <span class="brand-mark" aria-hidden="true">
-    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-      <rect x="3.4" y="4.6" width="17.2" height="4.4" rx="1.7"></rect>
-      <rect x="3.4" y="10.6" width="17.2" height="4.4" rx="1.7" opacity="0.6"></rect>
-      <rect x="3.4" y="16.6" width="10.6" height="4.4" rx="1.7" opacity="0.3"></rect>
-    </svg>
+    <svg class="icon" width="18" height="18" style="fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round"><use href="#i-route"></use></svg>
   </span>
-  <h1>模型号池<span class="sub">dsh-dispatch</span></h1>
+  <h1>调度中心<span class="sub">dsh-dispatch</span></h1>
   <span class="chip" id="port-chip">…</span>
   <span class="spacer"></span>
-  <button class="ghost" id="refresh" title="重新读取号池、设置与模型目录">刷新</button>
+  <button class="ghost header-btn" id="appearance-open" type="button" aria-label="自定义外观" aria-haspopup="dialog" aria-controls="appearance-panel" aria-expanded="false" title="自定义主题、强调色与界面密度">
+    <svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg><span>外观</span>
+  </button>
+  <button class="ghost header-btn" id="refresh" type="button" aria-label="刷新数据" title="重新读取号池、设置与模型目录">
+    <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg><span>刷新</span>
+  </button>
 </header>
 
 <nav role="tablist" aria-label="页面分区">
-  <button id="tab-pool" role="tab" aria-controls="panel-pool" aria-selected="true">号池</button>
-  <button id="tab-models" role="tab" aria-controls="panel-models" aria-selected="false">模型</button>
+  <button id="tab-pool" role="tab" aria-controls="panel-pool" aria-selected="true">号池 <span class="nav-count" id="tab-count-pool">0</span></button>
+  <button id="tab-models" role="tab" aria-controls="panel-models" aria-selected="false">模型 <span class="nav-count" id="tab-count-models">—</span></button>
   <button id="tab-settings" role="tab" aria-controls="panel-settings" aria-selected="false">设置</button>
-  <button id="tab-tools" role="tab" aria-controls="panel-tools" aria-selected="false">工具库</button>
+  <button id="tab-tools" role="tab" aria-controls="panel-tools" aria-selected="false">工具库 <span class="nav-count" id="tab-count-tools">—</span></button>
 </nav>
 
 <main>
   <section id="panel-pool" role="tabpanel" aria-label="号池">
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">DISPATCH ROUTING</span>
+        <h2>模型号池</h2>
+        <p>管理模型来源、路由归属与调度优先级</p>
+      </div>
+      <div class="page-head-note"><span class="live-dot"></span>仅启用条目可被派发 · 越上越优先</div>
+    </div>
+    <div class="overview" aria-label="号池概览">
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">启用条目</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span></div>
+        <strong class="stat-value" id="stat-pool-enabled">—</strong>
+        <span class="stat-sub">号池总数 <b id="stat-pool-total">0</b> · 启用比例 <b id="stat-pool-percent">0%</b></span>
+        <div class="stat-bar" id="stat-pool-progress" role="progressbar" aria-label="号池启用比例" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="stat-pool-bar"></i></div>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">路由与模型</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-route"></use></svg></span></div>
+        <strong class="stat-value" id="stat-pool-routes">—</strong>
+        <span class="stat-sub" id="stat-pool-models-sub">加载模型目录中…</span>
+      </article>
+      <article class="stat-card" id="stat-pool-cooling-card">
+        <div class="stat-top"><span class="stat-label">冷却站点</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg></span></div>
+        <strong class="stat-value" id="stat-pool-cooling">—</strong>
+        <span class="stat-sub">触发限流后自动冷却</span>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">出站限流</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-gauge"></use></svg></span></div>
+        <strong class="stat-value" id="stat-pool-throttle">—</strong>
+        <div class="stat-footer"><span class="stat-sub" id="stat-pool-throttle-sub">并发 / RPM</span><button type="button" class="link-btn" data-jump-tab="settings" data-jump-target="settings-throttle">调整 →</button></div>
+      </article>
+    </div>
     <div class="toolbar-card">
       <div class="toolbar-row">
         <label class="field-mini">
@@ -990,7 +1637,7 @@
       <div class="toolbar-meta">
         <span class="chip" id="catalog-state">模型目录加载中…</span>
         <span class="toolbar-tip">同一模型内可拖动 ⠿ 调整站点优先顺序</span>
-        <span class="toolbar-tip" style="color:#b4341f">只有勾选「启用」的条目能被派发</span>
+        <span class="toolbar-tip text-warn">只有勾选「启用」的条目能被派发</span>
       </div>
     </div>
     <div id="pool-list"></div>
@@ -998,6 +1645,36 @@
   </section>
 
   <section id="panel-models" role="tabpanel" aria-label="模型" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">MODEL REGISTRY</span>
+        <h2>模型</h2>
+        <p>直接读写 DSH 设置 → 模型，保存后原生设置页同步刷新</p>
+      </div>
+      <div class="page-head-note"><span class="live-dot"></span>编辑会直接写入设置</div>
+    </div>
+    <div class="overview" aria-label="模型概览">
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">模型数</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg></span></div>
+        <strong class="stat-value" id="stat-model-models">—</strong>
+        <span class="stat-sub">去重后的模型 ID</span>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">来源站点</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-route"></use></svg></span></div>
+        <strong class="stat-value" id="stat-model-routes">—</strong>
+        <span class="stat-sub">设置与目录中的路由</span>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">已启用站点模型</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg></span></div>
+        <strong class="stat-value" id="stat-model-enabled">—</strong>
+        <span class="stat-sub">号池中已启用的站点模型</span>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">可编辑模型</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg></span></div>
+        <strong class="stat-value" id="stat-model-editable">—</strong>
+        <span class="stat-sub">可在本页改名称与介绍</span>
+      </article>
+    </div>
     <div class="toolbar-card">
       <div class="toolbar-row toolbar-row-search">
         <label class="field-mini search-field">
@@ -1012,14 +1689,56 @@
       </div>
       <div class="toolbar-meta">
         <span class="toolbar-tip">这里直接读写 DSH 设置 → 模型里的模型，保存后原生设置页会同步刷新</span>
-        <span class="toolbar-tip" style="color:#b4341f">只有设置里定义的模型能改名称与介绍</span>
+        <span class="toolbar-tip text-warn">只有设置里定义的模型能改名称与介绍</span>
       </div>
     </div>
     <div id="model-list"></div>
   </section>
 
   <section id="panel-settings" role="tabpanel" aria-label="设置" hidden>
-    <div class="card">
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">CONTROL PLANE</span>
+        <h2>设置</h2>
+        <p>控制本机插件行为、出站限流与派发边界</p>
+      </div>
+      <div class="page-head-note"><span class="live-dot"></span>业务改动需点底部保存</div>
+    </div>
+    <div class="overview" aria-label="设置概览">
+      <article class="stat-card" id="stat-settings-cli-card">
+        <div class="stat-top"><span class="stat-label">CLI 派发</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg></span></div>
+        <strong class="stat-value" id="stat-settings-cli">—</strong>
+        <span class="stat-sub" id="stat-settings-cli-sub">DSH headless 通道</span>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">出站限流</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-gauge"></use></svg></span></div>
+        <strong class="stat-value" id="stat-settings-throttle">—</strong>
+        <span class="stat-sub">并发上限 / 每分钟请求</span>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">工具白名单</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></span></div>
+        <strong class="stat-value" id="stat-settings-allow">—</strong>
+        <span class="stat-sub">0 表示不限制</span>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">监听端口</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg></span></div>
+        <strong class="stat-value" id="stat-settings-port">—</strong>
+        <span class="stat-sub">仅本机回环访问</span>
+      </article>
+    </div>
+    <div class="card appearance-entry" id="settings-appearance">
+      <div class="card-head"><h2>界面外观</h2><p>本机浏览器个性化，不写入号池设置</p></div>
+      <div class="form-row">
+        <div class="form-text">
+          <label class="form-title">主题与布局</label>
+          <span class="note">当前：<span id="appearance-summary">跟随系统 · 标准密度 · 14px</span>。可即时切换主题、强调色、密度、圆角、字号、背景与动效，仅保存在本机浏览器。</span>
+        </div>
+        <div class="form-control">
+          <button type="button" id="appearance-open-settings" aria-haspopup="dialog" aria-controls="appearance-panel" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-palette"></use></svg>自定义外观</button>
+        </div>
+      </div>
+    </div>
+    <div class="card" id="settings-startup">
       <div class="card-head"><h2>启动</h2><p>插件重载后的行为</p></div>
       <div class="form-row">
         <div class="form-text">
@@ -1029,7 +1748,7 @@
         <div class="form-control"><input type="checkbox" id="auto-open"></div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="settings-network">
       <div class="card-head"><h2>网络</h2><p>本机监听</p></div>
       <div class="form-row">
         <div class="form-text">
@@ -1041,7 +1760,7 @@
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="settings-throttle">
       <div class="card-head"><h2>出站限流</h2><p>保护上游账号，避免 429 与额度浪费</p></div>
       <div class="form-row">
         <div class="form-text">
@@ -1062,7 +1781,7 @@
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="settings-tool-allow">
       <div class="card-head"><h2>派发</h2><p>可用工具白名单</p></div>
       <div class="form-row form-row-block">
         <div class="form-text">
@@ -1076,7 +1795,7 @@
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="settings-cli">
       <div class="card-head"><h2>CLI 派发</h2><p>可选：经 DSH headless CLI 派发</p></div>
       <div class="form-row">
         <div class="form-text">
@@ -1087,7 +1806,7 @@
         <div class="form-control"><input type="checkbox" id="cli-enabled"></div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="settings-data">
       <div class="card-head"><h2>数据</h2><p>本地落盘</p></div>
       <div class="form-row">
         <div class="form-text">
@@ -1100,6 +1819,31 @@
   </section>
 
   <section id="panel-tools" role="tabpanel" aria-label="工具库" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">TOOL LIBRARY</span>
+        <h2>工具库</h2>
+        <p>只读查看当前会话可用的工具、参数与调用示例</p>
+      </div>
+      <div class="page-head-note"><span class="live-dot"></span>只读参考，不会改动配置</div>
+    </div>
+    <div class="overview overview-3" aria-label="工具库概览">
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">工具总数</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-tools"></use></svg></span></div>
+        <strong class="stat-value" id="stat-tools-total">—</strong>
+        <span class="stat-sub">当前宿主提供的工具</span>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">分组</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg></span></div>
+        <strong class="stat-value" id="stat-tools-groups">—</strong>
+        <span class="stat-sub">按功能归类</span>
+      </article>
+      <article class="stat-card">
+        <div class="stat-top"><span class="stat-label">当前匹配</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span></div>
+        <strong class="stat-value" id="stat-tools-shown">—</strong>
+        <span class="stat-sub">随搜索条件实时更新</span>
+      </article>
+    </div>
     <div class="toolbar-card">
       <div class="toolbar-row toolbar-row-search">
         <label class="field-mini search-field">
@@ -1130,6 +1874,111 @@
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="appearance-backdrop" class="drawer-backdrop" hidden></div>
+<aside id="appearance-panel" class="appearance-drawer" role="dialog" aria-modal="true" aria-labelledby="appearance-title" tabindex="-1" hidden>
+  <div class="drawer-head">
+    <div>
+      <span class="eyebrow">APPEARANCE</span>
+      <h2 id="appearance-title">外观工坊</h2>
+      <p>只影响本机浏览器，不会改动号池设置</p>
+    </div>
+    <button type="button" class="ghost drawer-close" id="appearance-close" aria-label="关闭外观面板" title="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div class="appearance-preview-wrap">
+      <div class="appearance-preview" aria-hidden="true">
+        <div class="preview-bar"><span class="preview-dot"></span><span class="preview-title"></span><span class="preview-chip"></span></div>
+        <div class="preview-body">
+          <div class="preview-side"><span class="active"></span><span></span><span></span><span></span></div>
+          <div class="preview-main">
+            <div class="preview-stats"><span></span><span></span><span></span></div>
+            <div class="preview-panel"><span class="preview-line"></span><span class="preview-line short"></span><span class="preview-btn"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="preview-caption"><span id="appearance-preview-label">实时预览</span><span class="chip" id="appearance-resolved">—</span></div>
+    </div>
+    <section class="appearance-section">
+      <div class="section-heading"><h3>主题</h3><span>四套预设 + 跟随系统</span></div>
+      <div class="theme-options" role="radiogroup" aria-label="主题">
+        <button type="button" class="theme-option" role="radio" aria-checked="false" data-appearance="theme" data-value="system"><span class="theme-swatch" aria-hidden="true"></span><span class="theme-name">跟随系统<small>自动匹配浅色 / 深色</small></span></button>
+        <button type="button" class="theme-option" role="radio" aria-checked="false" data-appearance="theme" data-value="porcelain"><span class="theme-swatch" aria-hidden="true"></span><span class="theme-name">云瓷<small>明亮 · 清澈</small></span></button>
+        <button type="button" class="theme-option" role="radio" aria-checked="false" data-appearance="theme" data-value="orbit"><span class="theme-swatch" aria-hidden="true"></span><span class="theme-name">深空<small>深色 · 专注</small></span></button>
+        <button type="button" class="theme-option" role="radio" aria-checked="false" data-appearance="theme" data-value="pine"><span class="theme-swatch" aria-hidden="true"></span><span class="theme-name">松墨<small>深色 · 沉静</small></span></button>
+        <button type="button" class="theme-option" role="radio" aria-checked="false" data-appearance="theme" data-value="sand"><span class="theme-swatch" aria-hidden="true"></span><span class="theme-name">暖砂<small>暖色 · 柔和</small></span></button>
+      </div>
+    </section>
+    <section class="appearance-section">
+      <div class="section-heading"><h3>强调色</h3><span id="accent-label">跟随主题</span></div>
+      <div class="accent-options" role="radiogroup" aria-label="强调色">
+        <button type="button" class="accent-option" role="radio" aria-checked="false" data-appearance="accent" data-value="default" title="跟随主题"><span class="accent-dot" aria-hidden="true"></span>默认</button>
+        <button type="button" class="accent-option" role="radio" aria-checked="false" data-appearance="accent" data-value="blue" title="海蓝"><span class="accent-dot" aria-hidden="true"></span>蓝</button>
+        <button type="button" class="accent-option" role="radio" aria-checked="false" data-appearance="accent" data-value="violet" title="暮紫"><span class="accent-dot" aria-hidden="true"></span>紫</button>
+        <button type="button" class="accent-option" role="radio" aria-checked="false" data-appearance="accent" data-value="cyan" title="青碧"><span class="accent-dot" aria-hidden="true"></span>青</button>
+        <button type="button" class="accent-option" role="radio" aria-checked="false" data-appearance="accent" data-value="green" title="松绿"><span class="accent-dot" aria-hidden="true"></span>绿</button>
+        <button type="button" class="accent-option" role="radio" aria-checked="false" data-appearance="accent" data-value="orange" title="琥珀"><span class="accent-dot" aria-hidden="true"></span>橙</button>
+        <button type="button" class="accent-option" role="radio" aria-checked="false" data-appearance="accent" data-value="rose" title="绯红"><span class="accent-dot" aria-hidden="true"></span>玫红</button>
+      </div>
+    </section>
+    <section class="appearance-section">
+      <div class="section-heading"><h3>信息密度</h3><span id="density-label">标准</span></div>
+      <div class="segmented" role="radiogroup" aria-label="信息密度">
+        <button type="button" role="radio" aria-checked="false" data-appearance="density" data-value="compact">紧凑</button>
+        <button type="button" role="radio" aria-checked="false" data-appearance="density" data-value="standard">标准</button>
+        <button type="button" role="radio" aria-checked="false" data-appearance="density" data-value="spacious">宽松</button>
+      </div>
+    </section>
+    <details class="appearance-more" open>
+      <summary>更多外观 <span>圆角、字号、背景与动效</span></summary>
+      <div class="appearance-more-grid">
+        <div class="appearance-field">
+          <label>圆角</label>
+          <div class="segmented" role="radiogroup" aria-label="圆角">
+            <button type="button" role="radio" aria-checked="false" data-appearance="radius" data-value="sharp">硬朗</button>
+            <button type="button" role="radio" aria-checked="false" data-appearance="radius" data-value="medium">适中</button>
+            <button type="button" role="radio" aria-checked="false" data-appearance="radius" data-value="soft">柔和</button>
+            <button type="button" role="radio" aria-checked="false" data-appearance="radius" data-value="round">圆润</button>
+          </div>
+        </div>
+        <div class="appearance-field">
+          <label>界面字号</label>
+          <div class="segmented" role="radiogroup" aria-label="界面字号">
+            <button type="button" role="radio" aria-checked="false" data-appearance="fontSize" data-value="13">13</button>
+            <button type="button" role="radio" aria-checked="false" data-appearance="fontSize" data-value="14">14</button>
+            <button type="button" role="radio" aria-checked="false" data-appearance="fontSize" data-value="15">15</button>
+            <button type="button" role="radio" aria-checked="false" data-appearance="fontSize" data-value="16">16</button>
+          </div>
+        </div>
+        <div class="appearance-field">
+          <label>背景氛围</label>
+          <div class="segmented" role="radiogroup" aria-label="背景氛围">
+            <button type="button" role="radio" aria-checked="false" data-appearance="backdrop" data-value="plain">纯色</button>
+            <button type="button" role="radio" aria-checked="false" data-appearance="backdrop" data-value="glow">微光</button>
+            <button type="button" role="radio" aria-checked="false" data-appearance="backdrop" data-value="grid">细网格</button>
+          </div>
+        </div>
+        <div class="appearance-field">
+          <label>动效</label>
+          <div class="segmented" role="radiogroup" aria-label="动效">
+            <button type="button" role="radio" aria-checked="false" data-appearance="motion" data-value="system">跟随系统</button>
+            <button type="button" role="radio" aria-checked="false" data-appearance="motion" data-value="off">关闭</button>
+          </div>
+        </div>
+        <div class="appearance-field">
+          <label>页面概览</label>
+          <div class="segmented" role="radiogroup" aria-label="页面概览">
+            <button type="button" role="radio" aria-checked="false" data-appearance="overview" data-value="show">显示</button>
+            <button type="button" role="radio" aria-checked="false" data-appearance="overview" data-value="hide">隐藏</button>
+          </div>
+        </div>
+      </div>
+    </details>
+  </div>
+  <div class="drawer-foot">
+    <button type="button" class="ghost" id="appearance-reset">恢复默认</button>
+    <button type="button" class="primary" id="appearance-done">完成</button>
+  </div>
+</aside>
 <script>
 const TOKEN = '__DISPATCH_TOKEN__'
 const $ = (id) => document.getElementById(id)
@@ -1170,6 +2019,291 @@ const state = {
   modelFilter: '',
   modelEditing: null,
   modelDraft: null,
+}
+const APPEARANCE_KEY = 'dsh.dispatch.appearance.v1'
+const APPEARANCE_DEFAULTS = Object.freeze({
+  theme: 'system',
+  accent: 'default',
+  density: 'standard',
+  radius: 'soft',
+  fontSize: 14,
+  backdrop: 'glow',
+  motion: 'system',
+  overview: 'show',
+})
+const THEME_INFO = {
+  porcelain: { label: '云瓷', mode: 'light', defaultAccent: 'blue', bg: '#F3F5F9' },
+  orbit: { label: '深空', mode: 'dark', defaultAccent: 'blue', bg: '#0C1018' },
+  pine: { label: '松墨', mode: 'dark', defaultAccent: 'green', bg: '#0C1715' },
+  sand: { label: '暖砂', mode: 'light', defaultAccent: 'orange', bg: '#F6F3EC' },
+}
+const ACCENT_INFO = {
+  default: { label: '跟随主题' },
+  blue: { label: '海蓝', light: ['#245EDB', '#FFFFFF'], dark: ['#82ABFF', '#101A30'] },
+  violet: { label: '暮紫', light: ['#6D3FD1', '#FFFFFF'], dark: ['#B7A0FF', '#17122A'] },
+  cyan: { label: '青碧', light: ['#0A6E86', '#FFFFFF'], dark: ['#67D5EA', '#06212A'] },
+  green: { label: '松绿', light: ['#16704C', '#FFFFFF'], dark: ['#57DAB0', '#09271D'] },
+  orange: { label: '琥珀', light: ['#A34B16', '#FFFFFF'], dark: ['#FFB56B', '#2A1605'] },
+  rose: { label: '绯红', light: ['#B42B5B', '#FFFFFF'], dark: ['#FF96B7', '#2C0B17'] },
+}
+const DENSITY_LABELS = { compact: '紧凑', standard: '标准', spacious: '宽松' }
+const APPEARANCE_LISTS = {
+  theme: ['system', 'porcelain', 'orbit', 'pine', 'sand'],
+  accent: Object.keys(ACCENT_INFO),
+  density: ['compact', 'standard', 'spacious'],
+  radius: ['sharp', 'medium', 'soft', 'round'],
+  fontSize: [13, 14, 15, 16],
+  backdrop: ['plain', 'glow', 'grid'],
+  motion: ['system', 'off'],
+  overview: ['show', 'hide'],
+}
+let appearance = { ...APPEARANCE_DEFAULTS }
+let appearanceReturnFocus = null
+
+function readAppearance() {
+  const next = { ...APPEARANCE_DEFAULTS }
+  try {
+    const saved = JSON.parse(localStorage.getItem(APPEARANCE_KEY) || 'null')
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return next
+    for (const key of Object.keys(APPEARANCE_DEFAULTS)) {
+      const value = saved[key]
+      if (key === 'fontSize') {
+        if (typeof value !== 'number' && typeof value !== 'string') continue
+        const size = Number(value)
+        if (APPEARANCE_LISTS.fontSize.includes(size)) next.fontSize = size
+      } else if (APPEARANCE_LISTS[key].includes(value)) {
+        next[key] = value
+      }
+    }
+  } catch (error) {
+    // Unreadable or malformed appearance preferences must never block business initialization.
+  }
+  return next
+}
+
+function saveAppearance() {
+  try {
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify(appearance))
+  } catch (error) {
+    // Storage can be unavailable in privacy modes; appearance still applies for this page load.
+  }
+}
+
+function systemPrefersDark() {
+  return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+}
+
+function resolveTheme(theme = appearance.theme) {
+  if (theme === 'system') return systemPrefersDark() ? 'orbit' : 'porcelain'
+  return THEME_INFO[theme] ? theme : 'porcelain'
+}
+
+function hexToRgb(hex) {
+  const value = parseInt(hex.slice(1), 16)
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+}
+
+function mixHex(hex, target, amount) {
+  const from = hexToRgb(hex)
+  const to = hexToRgb(target)
+  const mix = (a, b) => Math.round(a * (1 - amount) + b * amount)
+  return '#' + [mix(from[0], to[0]), mix(from[1], to[1]), mix(from[2], to[2])]
+    .map((part) => part.toString(16).padStart(2, '0')).join('')
+}
+
+function accentColorFor(key, theme) {
+  const info = THEME_INFO[theme] || THEME_INFO.porcelain
+  const accentKey = key === 'default' ? info.defaultAccent : key
+  const entry = ACCENT_INFO[accentKey] || ACCENT_INFO[info.defaultAccent]
+  const pair = entry[info.mode] || entry.light
+  return { base: pair[0], on: pair[1] }
+}
+
+function applyAppearance() {
+  const root = document.documentElement
+  const resolved = resolveTheme()
+  const info = THEME_INFO[resolved] || THEME_INFO.porcelain
+  const accent = accentColorFor(appearance.accent, resolved)
+  const rgb = hexToRgb(accent.base)
+  const mode = info.mode
+  root.dataset.theme = resolved
+  root.dataset.themePref = appearance.theme
+  root.dataset.density = appearance.density
+  root.dataset.radius = appearance.radius
+  root.dataset.fontsize = String(appearance.fontSize)
+  root.dataset.backdrop = appearance.backdrop
+  root.dataset.motion = appearance.motion
+  root.dataset.overview = appearance.overview
+  root.style.setProperty('--accent', accent.base)
+  root.style.setProperty('--on-accent', accent.on)
+  root.style.setProperty('--accent-hover', mixHex(accent.base, mode === 'dark' ? '#ffffff' : '#000000', 0.14))
+  root.style.setProperty('--accent-soft', 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + (mode === 'dark' ? 0.16 : 0.11) + ')')
+  root.style.setProperty('--accent-line', 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + (mode === 'dark' ? 0.42 : 0.34) + ')')
+  const meta = $('theme-color-meta')
+  if (meta) meta.setAttribute('content', info.bg)
+  updateAppearanceUI()
+}
+
+function updateAppearanceUI() {
+  const resolved = resolveTheme()
+  const info = THEME_INFO[resolved] || THEME_INFO.porcelain
+  for (const control of document.querySelectorAll('[data-appearance]')) {
+    const key = control.getAttribute('data-appearance')
+    const active = String(appearance[key]) === control.getAttribute('data-value')
+    if (control.getAttribute('role') === 'radio') control.setAttribute('aria-checked', String(active))
+    else control.setAttribute('aria-pressed', String(active))
+  }
+  for (const group of document.querySelectorAll('#appearance-panel [role="radiogroup"]')) {
+    const radios = Array.from(group.querySelectorAll('[role="radio"]'))
+    const selected = radios.find((radio) => radio.getAttribute('aria-checked') === 'true') || radios[0]
+    for (const radio of radios) radio.tabIndex = radio === selected ? 0 : -1
+  }
+  const resolvedEl = $('appearance-resolved')
+  if (resolvedEl) resolvedEl.textContent = info.label + ' · ' + (info.mode === 'dark' ? '深色' : '浅色')
+  const previewLabel = $('appearance-preview-label')
+  if (previewLabel) previewLabel.textContent = '实时预览 · ' + info.label
+  const accentLabel = $('accent-label')
+  if (accentLabel) {
+    accentLabel.textContent = appearance.accent === 'default'
+      ? '跟随主题 · ' + ACCENT_INFO[info.defaultAccent].label
+      : ACCENT_INFO[appearance.accent].label
+  }
+  const densityLabel = $('density-label')
+  if (densityLabel) densityLabel.textContent = DENSITY_LABELS[appearance.density] || '标准'
+  const summary = $('appearance-summary')
+  if (summary) {
+    const themeText = appearance.theme === 'system' ? '跟随系统（' + info.label + '）' : info.label
+    summary.textContent = themeText + ' · ' + (DENSITY_LABELS[appearance.density] || '标准') + ' · ' + appearance.fontSize + 'px'
+  }
+}
+
+function setAppearance(key, rawValue) {
+  if (!Object.prototype.hasOwnProperty.call(APPEARANCE_DEFAULTS, key)) return
+  const value = key === 'fontSize' ? Number(rawValue) : rawValue
+  if (!APPEARANCE_LISTS[key].includes(value)) return
+  appearance = { ...appearance, [key]: value }
+  saveAppearance()
+  applyAppearance()
+}
+
+function resetAppearance() {
+  appearance = { ...APPEARANCE_DEFAULTS }
+  saveAppearance()
+  applyAppearance()
+  toast('已恢复默认外观')
+}
+
+function pageRegions() {
+  return [document.querySelector('header'), document.querySelector('nav'), document.querySelector('main'), document.querySelector('.savebar')].filter(Boolean)
+}
+
+function updateAppearanceOpenState(open) {
+  for (const id of ['appearance-open', 'appearance-open-settings']) {
+    const button = $(id)
+    if (button) button.setAttribute('aria-expanded', String(open))
+  }
+}
+
+function openAppearance(trigger) {
+  const panel = $('appearance-panel')
+  if (!panel || !panel.hidden) return
+  appearanceReturnFocus = trigger || document.activeElement
+  $('appearance-backdrop').hidden = false
+  panel.hidden = false
+  document.body.classList.add('appearance-open')
+  for (const region of pageRegions()) region.inert = true
+  updateAppearanceOpenState(true)
+  requestAnimationFrame(() => { $('appearance-close').focus() })
+}
+
+function closeAppearance() {
+  const panel = $('appearance-panel')
+  if (!panel || panel.hidden) return
+  panel.hidden = true
+  $('appearance-backdrop').hidden = true
+  document.body.classList.remove('appearance-open')
+  for (const region of pageRegions()) region.inert = false
+  updateAppearanceOpenState(false)
+  const target = appearanceReturnFocus
+  appearanceReturnFocus = null
+  if (target && typeof target.focus === 'function' && document.contains(target)) target.focus()
+}
+
+function trapAppearanceFocus(event) {
+  if (event.key !== 'Tab') return
+  const panel = $('appearance-panel')
+  const focusable = Array.from(panel.querySelectorAll('button:not([disabled]):not([tabindex="-1"]), summary, [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+    .filter((el) => !el.hidden && el.getClientRects().length > 0)
+  if (focusable.length === 0) {
+    event.preventDefault()
+    panel.focus()
+    return
+  }
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  if (event.shiftKey && (document.activeElement === first || document.activeElement === panel)) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
+function handleAppearanceKeydown(event) {
+  trapAppearanceFocus(event)
+  if (event.defaultPrevented) return
+  if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  const radio = event.target.closest ? event.target.closest('[role="radio"][data-appearance]') : null
+  if (!radio) return
+  const group = radio.closest('[role="radiogroup"]')
+  if (!group) return
+  const radios = Array.from(group.querySelectorAll('[role="radio"]'))
+  if (radios.length === 0) return
+  event.preventDefault()
+  const current = Math.max(0, radios.indexOf(radio))
+  let nextIndex
+  if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = radios.length - 1
+  else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (current + 1) % radios.length
+  else nextIndex = (current - 1 + radios.length) % radios.length
+  const next = radios[nextIndex]
+  setAppearance(next.getAttribute('data-appearance'), next.getAttribute('data-value'))
+  next.focus()
+}
+
+function initAppearance() {
+  appearance = readAppearance()
+  applyAppearance()
+  $('appearance-open').addEventListener('click', (event) => openAppearance(event.currentTarget))
+  $('appearance-open-settings').addEventListener('click', (event) => openAppearance(event.currentTarget))
+  $('appearance-close').addEventListener('click', closeAppearance)
+  $('appearance-done').addEventListener('click', closeAppearance)
+  $('appearance-backdrop').addEventListener('click', closeAppearance)
+  $('appearance-reset').addEventListener('click', resetAppearance)
+  $('appearance-panel').addEventListener('click', (event) => {
+    const control = event.target.closest ? event.target.closest('[data-appearance]') : null
+    if (!control) return
+    setAppearance(control.getAttribute('data-appearance'), control.getAttribute('data-value'))
+  })
+  $('appearance-panel').addEventListener('keydown', handleAppearanceKeydown)
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('appearance-panel').hidden) {
+      event.preventDefault()
+      closeAppearance()
+    }
+  })
+  const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
+  if (darkQuery && typeof darkQuery.addEventListener === 'function') {
+    darkQuery.addEventListener('change', () => { if (appearance.theme === 'system') applyAppearance() })
+  } else if (darkQuery && typeof darkQuery.addListener === 'function') {
+    darkQuery.addListener(() => { if (appearance.theme === 'system') applyAppearance() })
+  }
+  window.addEventListener('storage', (event) => {
+    if (event.key !== APPEARANCE_KEY) return
+    appearance = readAppearance()
+    applyAppearance()
+  })
 }
 
 function toast(text, isError) {
@@ -1283,6 +2417,98 @@ function settingsUnsaved() {
     || $('cli-enabled').checked !== (state.cli?.enabled === true)
 }
 
+function setText(id, value) {
+  const el = $(id)
+  if (el) el.textContent = value
+}
+
+function updateOverview() {
+  const pool = Array.isArray(state.pool) ? state.pool : []
+  const total = pool.length
+  const enabled = pool.filter((entry) => entry.enabled !== false).length
+  const percent = total === 0 ? 0 : Math.round((enabled / total) * 100)
+  setText('stat-pool-enabled', enabled + ' / ' + total)
+  setText('stat-pool-total', String(total))
+  setText('stat-pool-percent', percent + '%')
+  const bar = $('stat-pool-bar')
+  if (bar) bar.style.width = percent + '%'
+  const progress = $('stat-pool-progress')
+  if (progress) progress.setAttribute('aria-valuenow', String(percent))
+  setText('tab-count-pool', String(total))
+
+  let routes = []
+  try {
+    routes = catalogRoutes()
+  } catch (error) {
+    routes = []
+  }
+  const catalogModels = new Set()
+  for (const route of routes) for (const model of route.models ?? []) catalogModels.add(model.id)
+  setText('stat-pool-routes', String(routes.length))
+  setText('stat-pool-models-sub', catalogModels.size + ' 个模型 · ' + (state.catalog ? '模型目录' : '目录加载中…'))
+  if (!state.models) setText('tab-count-models', String(catalogModels.size))
+
+  const cooling = Object.values(state.throttleView || {})
+    .filter((view) => view && Number(view.coolingUntil) > Date.now()).length
+  setText('stat-pool-cooling', String(cooling))
+  const coolingCard = $('stat-pool-cooling-card')
+  if (coolingCard) coolingCard.classList.toggle('is-warn', cooling > 0)
+
+  const throttle = state.throttle ?? {}
+  const concurrency = throttle.concurrency ?? 2
+  const rpm = throttle.rpm ?? 30
+  setText('stat-pool-throttle', concurrency + ' / ' + rpm)
+  setText('stat-pool-throttle-sub', concurrency + ' 并发 · ' + rpm + ' RPM')
+
+  const modelData = state.models
+  if (modelData && Array.isArray(modelData.routes)) {
+    const allModels = new Set()
+    const seenEntries = new Set()
+    let enabledModels = 0
+    let editableModels = 0
+    for (const route of modelData.routes) {
+      for (const model of route.models ?? []) {
+        allModels.add(model.id)
+        const key = route.provider + '/' + model.id
+        if (seenEntries.has(key)) continue
+        seenEntries.add(key)
+        if (model.enabled) enabledModels += 1
+        if (model.editable) editableModels += 1
+      }
+    }
+    setText('stat-model-models', String(allModels.size))
+    setText('stat-model-routes', String(modelData.routes.length))
+    setText('stat-model-enabled', String(enabledModels))
+    setText('stat-model-editable', String(editableModels))
+    setText('tab-count-models', String(allModels.size))
+  } else {
+    for (const id of ['stat-model-models', 'stat-model-routes', 'stat-model-enabled', 'stat-model-editable']) setText(id, '—')
+  }
+
+  const cli = state.cli ?? {}
+  setText('stat-settings-cli', cli.enabled ? '已开启' : '未开启')
+  setText('stat-settings-cli-sub', Array.isArray(cli.providers) && cli.providers.length > 0
+    ? cli.providers.length + ' 个 CLI provider'
+    : '未配置 CLI provider')
+  const cliCard = $('stat-settings-cli-card')
+  if (cliCard) cliCard.classList.toggle('is-on', cli.enabled === true)
+  setText('stat-settings-throttle', concurrency + ' / ' + rpm)
+  const allow = Array.isArray(state.toolAllow) ? state.toolAllow.length : 0
+  setText('stat-settings-allow', String(allow))
+  setText('stat-settings-port', state.port == null ? '—' : String(state.port))
+
+  const library = state.toolLibrary
+  if (library) {
+    setText('stat-tools-total', String(library.count ?? 0))
+    setText('stat-tools-groups', String((library.groups ?? []).length))
+    setText('stat-tools-shown', state.toolShown == null ? '—' : String(state.toolShown))
+    setText('tab-count-tools', String(library.count ?? 0))
+  } else {
+    for (const id of ['stat-tools-total', 'stat-tools-groups', 'stat-tools-shown']) setText(id, '—')
+    setText('tab-count-tools', '—')
+  }
+}
+
 function refreshChrome() {
   $('port-chip').textContent = state.port ? `127.0.0.1:${state.port}` : '未启动'
   $('port-chip').title = state.port ? `http://127.0.0.1:${state.port}/` : '页面服务未启动'
@@ -1305,6 +2531,7 @@ function refreshChrome() {
     : state.tab === 'models'
       ? '模型页直接写入设置，没有要保存的改动'
       : (state.dirty ? '保存当前改动' : '还没有要保存的改动')
+  updateOverview()
 }
 
 /** 站点键：provider/model。价格与测速都挂在站点上，不挂在模型上。 */
@@ -1472,6 +2699,7 @@ function renderPool() {
   const host = $('pool-list')
   host.innerHTML = ''
   $('pool-sort').textContent = state.poolSort === 'name' ? '按优先级排序' : '按名称排序'
+  updateOverview()
   const groups = groupsOf(state.pool)
   // 「按名称排序」只改变分组顺序，不改写号池：保存和拖拽仍按 state.pool 的原始顺序进行。
   if (state.poolSort === 'name') {
@@ -1574,8 +2802,7 @@ function renderPool() {
       const cooling = state.throttleView?.[entry.provider]
       if (cooling?.coolingUntil && cooling.coolingUntil > Date.now()) {
         const chip = document.createElement('span')
-        chip.className = 'chip'
-        chip.style.cssText = 'color:#b4341f;border-color:rgba(180,52,31,.35);background:rgba(180,52,31,.08)'
+        chip.className = 'chip warn'
         chip.textContent = `冷却 ${Math.max(1, Math.ceil((cooling.coolingUntil - Date.now()) / 1000))}s`
         chip.title = '最近一次限流后的冷却窗口，窗口内派发会跳过这个站点'
         who.append(chip)
@@ -1584,8 +2811,7 @@ function renderPool() {
       const owned = catalogRoutes().find((item) => item.id === entry.provider)
       if (owned?.owner === 'plugin') {
         const chip = document.createElement('span')
-        chip.className = 'chip'
-        chip.style.cssText = 'color:#2c6b3f;border-color:rgba(44,107,63,.35);background:rgba(44,107,63,.08)'
+        chip.className = 'chip ok'
         chip.textContent = owned.ownerLabel ?? '插件自有'
         chip.title = `该路由由提供它的插件自行调度（${owned.ownerNs ?? '自带传输'}）：号池不套并发/限流与冷却，也不因模型目录里没有该模型 id 而拒绝它`
         who.append(chip)
@@ -2036,7 +3262,7 @@ function renderTools() {
   const host = $('tool-list')
   host.innerHTML = ''
   const library = state.toolLibrary
-  if (!library) { renderToolNav([]); return }
+  if (!library) { state.toolShown = null; renderToolNav([]); updateOverview(); return }
   const needle = state.toolFilter.trim().toLowerCase()
   let shown = 0
   const navGroups = []
@@ -2077,6 +3303,8 @@ function renderTools() {
   }
 
   renderToolNav(navGroups)
+  state.toolShown = shown
+  updateOverview()
 
   if (shown === 0) {
     const empty = document.createElement('div')
@@ -2646,6 +3874,41 @@ $('tab-pool').addEventListener('click', () => selectTab('pool'))
 $('tab-models').addEventListener('click', () => selectTab('models'))
 $('tab-settings').addEventListener('click', () => selectTab('settings'))
 $('tab-tools').addEventListener('click', () => selectTab('tools'))
+const tabOrder = [
+  { id: 'tab-pool', name: 'pool' },
+  { id: 'tab-models', name: 'models' },
+  { id: 'tab-settings', name: 'settings' },
+  { id: 'tab-tools', name: 'tools' },
+]
+for (const [index, tab] of tabOrder.entries()) {
+  $(tab.id).addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft' && event.key !== 'Home' && event.key !== 'End') return
+    event.preventDefault()
+    let nextIndex = index
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabOrder.length
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabOrder.length) % tabOrder.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = tabOrder.length - 1
+    const next = tabOrder[nextIndex]
+    selectTab(next.name)
+    $(next.id).focus()
+  })
+}
+for (const button of document.querySelectorAll('[data-jump-tab]')) {
+  button.addEventListener('click', () => {
+    const targetTab = button.dataset.jumpTab
+    if (targetTab !== 'pool' && targetTab !== 'models' && targetTab !== 'settings' && targetTab !== 'tools') return
+    selectTab(targetTab)
+    const targetId = button.dataset.jumpTarget
+    if (!targetId) return
+    requestAnimationFrame(() => {
+      const target = $(targetId)
+      if (!target) return
+      const reduceMotion = appearance.motion === 'off' || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      target.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' })
+    })
+  })
+}
 $('model-view').addEventListener('click', () => {
   state.modelView = stationView() ? 'model' : 'station'
   renderModels()
@@ -2705,6 +3968,7 @@ for (const id of ['auto-open', 'port', 'throttle-concurrency', 'throttle-rpm', '
   $(id).addEventListener('input', () => markDirty())
 }
 
+initAppearance()
 refreshChrome()
 load()
 {
