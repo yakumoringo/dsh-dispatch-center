@@ -1,0 +1,42 @@
+# Example overlay for the optional DSH CLI transport:
+#   dsh --profile headless --patch docs/examples/dsh-cli-providers.example.yml --json -
+# The plugin generates its own agent-default-model overlay per call; this file only
+# supplies llm-pi-ai provider definitions (no secrets; keys stay in env/credentials).
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      ali:
+        displayName: 阿里百炼tokenplan
+        apiKeyEnv: ALI_API_KEY
+        api: openai-completions
+        baseURL: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+        models:
+          - id: deepseek-v4.1-flash-1214
+            name: deepseek-v4.1-flash-1214
+            input: [text, image]
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+            compat:
+              maxTokensField: max_tokens
+              supportsStore: false
+              supportsUsageInStreaming: false
+      gptech:
+        displayName: cherryAI-新混合测试
+        apiKeyEnv: GPTECH_API_KEY
+        api: openai-completions
+        baseURL: https://gptch.cloud/v1
+        models:
+          - id: gpt-6.3-astra
+            name: gpt-6.3-astra
+            input: [text, image]
+            reasoningEfforts:
+              low: low
+              medium: medium
+              high: high
+            compat:
+              maxTokensField: max_tokens
+              supportsStore: false
+              supportsUsageInStreaming: false

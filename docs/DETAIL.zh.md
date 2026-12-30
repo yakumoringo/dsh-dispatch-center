@@ -163,6 +163,21 @@
 - 自动选站优先非冷却站点；显式指定 `provider` 时仍会报告冷却剩余秒数。
 - `GET /api/state` 返回限额与实时快照；`PUT /api/settings` 接受 `throttle: { concurrency, rpm }`（1..64 / 1..6000）并即时生效；号池页对冷却站点显示徽标。
 
+## CLI 派发传输（可选）
+
+`store.json` 的 `cli` 配置把指定 provider 的派发交给 **DSH headless CLI**，而不是 `ctx.llm.stream`。默认 `enabled:false`，`providers` 为空；只有 `cli.enabled===true` 且 provider 出现在 `cli.providers` 中才生效。字段经 `lib/cli-transport.js` 的 `sanitizeCliConfig()` 白名单清洗：
+
+- 全局：`enabled`、`command`（默认 `dsh`）、`profile`（默认 `headless`）、`providers`。
+- provider 级：`command`、`profile`、`patch`/`patches`（给 headless profile 追加 `llm-pi-ai` provider 定义）、`commandArgs`（命令前缀，例如 `node script.js`）、`extraArgs`、`modelMap`（DSH 模型 id → CLI 模型 id）、`permissionModes`、`approvalPolicy`（`ask`/`never`，默认 `never`）、`sessionId`。
+- 每次调用都会在临时目录生成只含 `agent-default-model` 的 overlay，按 `[...commandArgs, '--profile', profile, '--patch', ...patches, '--patch', overlay, '--json', '--session-id'?, '--permission-mode', ..., '--approval-policy', ..., ...extraArgs, '-']` 启动；任务文本从 stdin 写入。Windows 上裸命令会经 `PATH`/`PATHEXT` 解析到实际可执行文件/`.cmd`；`.cmd`/`.bat` 由 `cmd.exe /d /s /c` 直接调用，参数逐个加引号，不经 `shell:true` 拼接。
+- 输入 `session_id` 映射到 `--session-id`；输出带 `cli_session_id`、`cli_permission_mode`、`cli_transport:true`。`messages`/`system` 会压平为带标签的 transcript 文本；单个无 system 的 user turn 保持原文。
+- CLI 是完整 agent，不能保证无工具：`tools` 必须显式传 `read`/`write`/`full`，映射到 `read-only`/`workspace-write`/`danger-full-access`；可通过 `permissionModes` 覆盖。省略 `tools`、`tools:"none"`、显式 `tools` 数组、`temperature`、`max_tokens`、`reasoning_effort`、`max_steps` 与非空全局 `toolAllow` 直接报错（CLI 无法等价执行无工具/受限语义）。
+- `--json` NDJSON 由 `parseCliEvents()` 解析：`session`、`status(step_end/turn_end)`、`text`、`thinking`、`tool_call`、`tool_result`、`final`；错误优先级为结构化 `turn_end`/`final` failure > error 事件 > 退出码/stderr（经脱敏）> `CLI_NO_FINAL`。stdout/stderr 按字节缓存后统一 UTF-8 解码，避免多字节字符跨 chunk 损坏。usage 从每个 `step_end` 累加（`inputTokens`/`outputTokens`/`totalTokens`/`cacheReadTokens`/`cacheWriteTokens`/`reasoningTokens`）。
+- 并发与限流：CLI 调用仍按 provider 走号池 `throttle.acquire()/report()`（插件自有 provider 豁免）；CLI 进程内部可能发生多轮模型请求，但对外只占一个 permit，429 分类基于 CLI 失败文本/退出信息。CLI 自己负责进程内请求级重试与 20 分钟超时；`dispatch_model.timeout_ms` 仍会中止子进程。取消/超限/超时会先回收整个子进程（Windows 用 `taskkill /T /F` 等有界回收），进程退出后才释放 permit/删除临时目录。
+- `measureSpeed()` 仍走 `ctx.llm.stream` 直连测首字，不测 CLI 总耗时；CLI 每次启动一个 DSH headless 进程（实测简单 pong 约 5s、inputTokens 8434），适合完整 agent 任务，不适合当低延迟单轮通道。
+- 设置页提供 `cli.enabled` 总开关与已配置 provider 摘要；`PUT /api/settings` 只接受 `cli: {enabled: boolean}` 并与磁盘上的 provider 配置合并，`GET /api/state` 只返回 `{enabled, providers: [names]}`，不向页面暴露命令/会话参数。完整 provider 配置仍在 `store.json` 编辑。
+- 失败关闭：CLI overlay 缺失、命令无法启动、NDJSON 非法、超时/取消、非零退出都会让本次派发失败并 settle job 行，不会回退到直连后重复扣费。
+
 ## 限制
 
 - **不带会话历史**：请求只带 `prompt` 或 `messages` 里给的那些轮次。工具按次开启：不给 `tools` 就只有一轮纯文本，给了则循环受 `max_steps` 约束，且最后一轮不带工具。

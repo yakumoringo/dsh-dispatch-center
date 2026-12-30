@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <code>v0.20.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>206 个测试</code>
+  <code>v0.20.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>214 个测试</code>
 </p>
 
 <p align="center">
@@ -189,6 +189,39 @@ workspace/
 | `center_record` | 记录一次派发任务的结果——成功或失败 |
 | `center_status` | 对账并报告缺口与当前轮次状态 |
 
+### CLI 派发传输（可选，默认关闭）
+
+号池里的 provider 可以按需交给 **DSH 自己的 headless CLI** 执行，而不是在插件进程里调 `ctx.llm.stream`。默认全部直连；启用后只有 `store.json` 的 `cli.providers` 中列出的 provider 才走 CLI。
+
+在 `~/.dsh/dsh-dispatch/store.json` 中配置 provider 详情；设置页提供 `cli.enabled` 总开关（`PUT /api/settings` 只接受 `cli: { enabled: boolean }`，与磁盘上的 provider 配置合并）：
+
+```json
+{
+  "cli": {
+    "enabled": true,
+    "command": "dsh",
+    "profile": "headless",
+    "providers": {
+      "ali": {
+        "patch": ["C:/path/to/ali-provider-overlay.yml"],
+        "modelMap": { "deepseek-v4.1-flash-1214": "deepseek-v4.1-flash-1214" },
+        "permissionModes": { "read": "read-only", "write": "workspace-write", "full": "danger-full-access" },
+        "approvalPolicy": "never"
+      }
+    }
+  }
+}
+```
+
+- `command` 必须是可执行路径或已在 PATH 中；若 `dsh` 不在 PATH，请填完整路径（Windows 如 `C:/Users/<you>/AppData/Local/Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd`）。
+- `patch` 可以是路径或数组，用于给 headless profile 注入 `llm-pi-ai` provider 定义（示例见 `docs/examples/dsh-cli-providers.example.yml`）；插件每次调用还会生成只含 `agent-default-model` 的临时 overlay，并把任务从 stdin 喂给 `dsh --profile headless --json -`。
+- provider 级可配 `command`、`profile`、`patch`/`patches`、`commandArgs`、`extraArgs`、`modelMap`、`permissionModes`、`approvalPolicy`、`sessionId`；Windows 下 `.cmd` 通过 `cmd.exe /d /s /c` 直接调用，不经 `shell:true` 拼接。
+- CLI 是完整 agent 轮次，自带系统提示、工具与会话，不能保证无工具：`tools` 必须显式传 `read`/`write`/`full`，映射到 `read-only`/`workspace-write`/`danger-full-access`；省略 `tools`、`tools:"none"`、显式 `tools` 数组、`temperature`、`max_tokens`、`reasoning_effort`、`max_steps` 与非空全局 `toolAllow` 会直接报错，不会静默忽略。
+- 结果会带 `cli_transport: true`、`cli_session_id`、`cli_permission_mode`；可用 `session_id` 参数续接 CLI 会话。
+- CLI 请求仍占用该 provider 的号池并发 permit；CLI 进程内的多次模型调用对外只计一次。CLI 自己负责请求级重试/超时；`measureSpeed` 测的仍是直连路由首字，不等同 CLI 延迟。
+- 每次 CLI 派发会启动一次 DSH headless 进程（本机实测一次 `只回复：pong` 约 5 秒、inputTokens 8434），所以默认关闭。
+- 设置页「设置 → CLI 派发」提供总开关与已配置 provider 摘要；设置 API 只返回 `{enabled, providers:[names]}`，不会把命令/会话参数带到页面。
+
 ## 权限与边界
 
 - **工具预设** —— `none`（纯回答）、`read`（只读查看）、`write`（只读 + 写入、补丁、shell 与 `job_kill`）、`full`（本会话可见的一切，除了本插件自己的派发工具与 `run_code`）。`max_steps` 默认 8、上限 8；最后一轮强制不带工具。
@@ -213,7 +246,7 @@ workspace/
 需要 Node.js（ESM）。没有构建步骤，除 DSH host 外没有运行时依赖。
 
 ```bash
-# 206 个单元测试：存储、号池、限流、路由归属、UI 服务、调度账本
+# 214 个单元测试：存储、号池、限流、路由归属、UI 服务、调度账本、CLI 传输
 node --test "test/*.test.mjs" "center/test/*.test.mjs"
 
 # 真实环境验收（只读本机 DSH profile 与 store；写入仅限临时目录）

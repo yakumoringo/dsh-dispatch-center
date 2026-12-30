@@ -124,6 +124,19 @@ session), and a dispatch was never a steerable child agent to begin with. Use
 
 The server binds loopback only, requires the `x-dispatch-token` header on `/api/*`, and validates `Host`/`Origin`, so another local page can neither read nor rewrite the pool.
 
+## CLI dispatch transport (optional)
+
+`store.json`'s `cli` block hands selected providers to `dsh --profile headless --json -` instead of `ctx.llm.stream`. It is off by default (`enabled:false`, empty `providers`); only providers listed under `cli.providers` while `enabled===true` use it. Config is sanitized in `lib/cli-transport.js`.
+
+- Global: `enabled`, `command` (default `dsh`), `profile` (default `headless`), `providers`. Provider: `command`, `profile`, `patch`/`patches`, `commandArgs`, `extraArgs`, `modelMap`, `permissionModes`, `approvalPolicy` (`ask`/`never`, default `never`), `sessionId`.
+- Each call writes a temp overlay pinning `agent-default-model` and runs `[...commandArgs, '--profile', profile, '--patch', ...patches, '--patch', overlay, '--json', '--session-id'?, '--permission-mode', ..., '--approval-policy', ..., ...extraArgs, '-']` with the task on stdin. On Windows a bare command is resolved through `PATH`/`PATHEXT` to the real executable/`.cmd`; `.cmd`/`.bat` goes through `cmd.exe /d /s /c` with per-arg quoting (no `shell:true` concatenation).
+- `session_id` maps to `--session-id`; results include `cli_session_id`, `cli_permission_mode`, `cli_transport:true`. `messages`/`system` are flattened to a labeled transcript (a lone user turn without system stays verbatim).
+- CLI runs a full agent and cannot guarantee a tool-less turn: `tools` must be explicitly `read`, `write` or `full` (mapped to `read-only`, `workspace-write`, `danger-full-access`, overridable via `permissionModes`). Omitted `tools`, `tools:"none"`, explicit arrays, `temperature`, `max_tokens`, `reasoning_effort`, `max_steps`, and non-empty `toolAllow` are rejected because CLI cannot honor them equivalently.
+- `--json` NDJSON is parsed for `session`, `status(step_end/turn_end)`, `text`, `thinking`, `tool_call`, `tool_result`, `final`. Error priority is structured `turn_end`/`final` failure > error event > exit code/stderr (sanitized) > `CLI_NO_FINAL`. stdout/stderr are buffered as bytes then decoded as UTF-8 once so split multibyte chunks cannot corrupt text. Usage accumulates each `step_end`.
+- CLI calls still acquire/report through the provider's pool throttle (plugin-owned routes exempt); one CLI process takes one permit. CLI owns in-process request retries/20-minute timeouts; `dispatch_model.timeout_ms` still aborts the child. On abort/limit/timeout the whole child process is reclaimed (bounded; `taskkill /T /F` on Windows) before the permit is released or the temp directory removed. `measureSpeed` still probes direct `ctx.llm.stream`, not CLI latency.
+- The settings page exposes a `cli.enabled` master toggle and configured provider names; `PUT /api/settings` accepts only `cli: {enabled: boolean}` and merges it with the on-disk provider config, while `GET /api/state` returns only `{enabled, providers: [names]}` (no command/session detail). Full provider config remains in `store.json`.
+- Fail closed: bad/missing overlay, spawn failure, malformed NDJSON, timeout/abort or nonzero exit fails the dispatch and settles the job row; it never falls back to direct dispatch and double-bills.
+
 ## Limits
 
 - **No session history.** The request carries exactly the turns passed in `prompt` or `messages`. Tools are opt-in: without `tools` the worker gets one plain turn, with it the loop is bounded by `max_steps` and always ends with a tool-free round.

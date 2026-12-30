@@ -43,6 +43,14 @@ async function readBody(req) {
   }
 }
 
+/** The settings page only needs the master switch and provider names, not command/session detail. */
+function cliSettingsView(cli) {
+  return {
+    enabled: cli?.enabled === true,
+    providers: Object.keys(cli?.providers ?? {}),
+  }
+}
+
 /** Send one JSON response. */
 function sendJson(res, status, value) {
   const body = JSON.stringify(value)
@@ -149,6 +157,7 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
             throttle: stored.throttle,
             routePolicy: stored.routePolicy ?? {},
             toolAllow: stored.toolAllow ?? [],
+            cli: cliSettingsView(stored.cli),
             throttleView: throttle?.viewAll() ?? {},
           })
           return
@@ -370,9 +379,21 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
             }
             patch.toolAllow = sanitizeToolAllow(body.toolAllow)
           }
+          if (body?.cli !== undefined) {
+            if (body.cli === null || typeof body.cli !== 'object' || Array.isArray(body.cli) || typeof body.cli.enabled !== 'boolean') {
+              sendJson(res, 400, { error: 'cli must be an object with a boolean enabled field' })
+              return
+            }
+            const extraKeys = Object.keys(body.cli).filter(key => key !== 'enabled')
+            if (extraKeys.length > 0) {
+              sendJson(res, 400, { error: 'cli settings API only accepts { enabled: boolean }; edit store.json for provider/command fields' })
+              return
+            }
+            patch.cli = { enabled: body.cli.enabled }
+          }
           const next = await store.write(patch)
           if (nextThrottle !== undefined && throttle !== undefined) throttle.setLimits(nextThrottle)
-          sendJson(res, 200, { settings: next.ui, throttle: next.throttle, toolAllow: next.toolAllow ?? [], restartRequired: nextPort !== port })
+          sendJson(res, 200, { settings: next.ui, throttle: next.throttle, toolAllow: next.toolAllow ?? [], cli: cliSettingsView(next.cli), restartRequired: nextPort !== port })
           return
         }
         sendJson(res, 404, { error: `unknown route ${route}` })

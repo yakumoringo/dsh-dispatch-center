@@ -28,6 +28,7 @@ import { extractDsml } from './lib/dsml.js'
 import { classifyRouteOwner, ROUTE_OWNER_PLUGIN, ROUTE_OWNER_POOL } from './lib/route-owner.js'
 import { createModelAdmin } from './lib/model-settings.js'
 import { createThrottle, ThrottleCoolingError } from './lib/throttle.js'
+import { resolveCliRoute, cliTaskText, runCliTransport, cliFailureText } from './lib/cli-transport.js'
 import { readStore, sanitizeNotes, sanitizeRoutePolicy, sanitizeToolAllow, updateNote, updatePricing, updateRouteOwner, updateSpeed, writeStore, storePath } from './store.js'
 import { startUiServer } from './ui/server.js'
 import { spawn } from 'node:child_process'
@@ -381,6 +382,18 @@ const dispatchOutput = {
         items: { type: 'string' },
         description: 'The configured global dispatch tool ceiling, omitted when unrestricted.',
       },
+      cli_transport: {
+        type: 'boolean',
+        description: 'True when this dispatch was handed to the DSH CLI transport instead of ctx.llm.stream.',
+      },
+      cli_session_id: {
+        type: 'string',
+        description: 'The DSH headless session id reported by the CLI transport (pass it as session_id to continue).',
+      },
+      cli_permission_mode: {
+        type: 'string',
+        description: 'The permission mode passed to the DSH CLI for this dispatch.',
+      },
     },
     required: ['provider', 'model', 'reply', 'finish_reason', 'elapsed_ms'],
     additionalProperties: false,
@@ -395,6 +408,7 @@ const dispatchOutput = {
       : ` · ${value.steps} step${value.steps === 1 ? '' : 's'}${value.tool_calls === undefined ? '' : ` · ${value.tool_calls} tool calls`}`
     const head = `${value.provider}/${value.model} · ${value.finish_reason} · ${value.elapsed_ms} ms${usageText}${loopText}`
       + (value.route_owner === ROUTE_OWNER_PLUGIN ? ` · ${value.owner_label ?? '插件自有'}（该插件自行调度）` : '')
+      + (value.cli_transport === true ? ` · CLI${value.cli_permission_mode ? ` (${value.cli_permission_mode})` : ''}` : '')
     const mismatch = value.expect_matched === false
       ? `\n\n[the expected text was not found in this reply: ${String(args?.expect ?? '').slice(0, 120)}]`
       : ''
@@ -818,6 +832,7 @@ export function dispatchModelTool(ctx, state, throttle) {
       'The call is a separate request that carries only the turns you pass, and it is not routed through this session\'s model selection.',
       'Pass "tools" to run a bounded tool loop first: a preset ("read", "write", "full") or an explicit array of tool names;',
       'the worker then streams, calls those tools through this session\'s own executor and approval policy, and answers when it stops calling them.',
+      'Providers configured under store.cli.providers (with cli.enabled=true) instead run the DSH CLI headless agent: that mode requires an explicit tools preset ("read", "write", "full") mapped to CLI permission modes, is a full CLI agent rather than a tool-less request, does not run this plugin\'s tool loop, and rejects omitted/"none" tools, temperature/max_tokens/reasoning_effort/max_steps and explicit tools arrays.',
     ].join(' '),
     parameters: {
       type: 'object',
@@ -880,7 +895,7 @@ export function dispatchModelTool(ctx, state, throttle) {
           description: `Optional wall-clock budget in milliseconds (default ${DEFAULT_TIMEOUT_MS}, max ${MAX_TIMEOUT_MS}).`,
         },
         tools: {
-          description: 'Optional permission preset, or an explicit array of tool names, for a tool loop before the answer. Presets: "none" (no tools), "read" (inspect only), "write" (inspect, write, shell), "full" (every visible tool except this plugin\'s own and run_code). A requested tool the Session cannot see is skipped and reported in tools_missing. If a global dispatch tool allowlist is configured, presets are narrowed to it and explicit lists containing visible, non-forbidden tools outside it are rejected.',
+          description: 'Optional permission preset, or an explicit array of tool names, for a tool loop before the answer. Presets: "none" (no tools, direct transport only), "read" (inspect only), "write" (inspect, write, shell), "full" (every visible tool except this plugin\'s own and run_code). CLI transport requires "read", "write" or "full" and runs a full CLI agent. A requested tool the Session cannot see is skipped and reported in tools_missing. If a global dispatch tool allowlist is configured, presets are narrowed to it and explicit lists containing visible, non-forbidden tools outside it are rejected.',
           oneOf: [
             { type: 'string', enum: ['none', 'read', 'write', 'full'] },
             { type: 'array', items: { type: 'string' } },
@@ -891,6 +906,10 @@ export function dispatchModelTool(ctx, state, throttle) {
           minimum: 1,
           maximum: DEFAULT_MAX_STEPS,
           description: `Optional ceiling on model rounds for the tool loop, including the final answer round (default ${DEFAULT_MAX_STEPS}, max ${DEFAULT_MAX_STEPS}). The last round always runs without tools so the worker has to answer.`,
+        },
+        session_id: {
+          type: 'string',
+          description: 'CLI transport only: adopt this persisted DSH headless session id (passed as --session-id). The session must belong to the same cwd/profile.',
         },
       },
       required: ['model'],
@@ -953,6 +972,120 @@ export function dispatchModelTool(ctx, state, throttle) {
       if (!routes.some(route => route.id === provider)) {
         const known = routes.map(route => `${route.id} (${route.name})`).join(', ') || 'none'
         throw new Error(`provider route "${provider}" is not configured; configured routes: ${known}`)
+      }
+
+      const cliRoute = resolveCliRoute(stored?.cli, provider)
+      if (cliRoute !== undefined) {
+        if (Array.isArray(args?.tools)) {
+          throw new Error('CLI transport does not support an explicit tools array; use tools: "read", "write" or "full"')
+        }
+        if (args?.tools === undefined || args.tools === 'none') {
+          throw new Error('CLI transport runs a full CLI agent with tools and cannot guarantee a tool-less dispatch; pass tools: "read", "write" or "full", or use direct transport for tools "none"/omitted')
+        }
+        const preset = args.tools
+        if (!Object.prototype.hasOwnProperty.call(cliRoute.permissionModes, preset)) {
+          throw new Error(`CLI transport does not support tools preset "${preset}"`)
+        }
+        if (reasoningEffort !== undefined) throw new Error('CLI transport does not support "reasoning_effort"')
+        if (temperature !== undefined) throw new Error('CLI transport does not support "temperature"')
+        if (maxTokens !== undefined) throw new Error('CLI transport does not support "max_tokens"')
+        if (args?.max_steps !== undefined) throw new Error('CLI transport does not support "max_steps"')
+        if ((stored?.toolAllow ?? []).length > 0) {
+          throw new Error('CLI transport cannot enforce the global dispatch tool allowlist; clear toolAllow or use direct dispatch')
+        }
+        const cliSessionArg = args?.session_id === undefined ? undefined : requireString(args.session_id, 'session_id')
+        const permissionMode = cliRoute.permissionModes[preset]
+        const task = cliTaskText(messages, system)
+        const cliStartedAt = Date.now()
+        const cliGate = createDeadline(exec.signal, timeoutMs)
+        const cliJob = startDispatchJob(ctx, exec, { provider, model, prompt, history: args?.messages })
+        const cliSignal = cliJob === undefined ? cliGate.signal : AbortSignal.any([cliGate.signal, cliJob.signal])
+        cliJob?.progress(`waiting for the CLI agent · ${permissionMode}`)
+        let cliRelease
+        let cliReported = false
+        const reportCli = outcome => {
+          if (!pooled || cliReported) return
+          cliReported = true
+          throttle.report(provider, outcome)
+        }
+        try {
+          if (pooled) {
+            try {
+              cliRelease = await throttle.acquire(provider, { signal: cliSignal })
+            } catch (error) {
+              if (error instanceof ThrottleCoolingError) {
+                throw new Error(`${provider} is cooling down after a rate limit — retry in ${Math.max(1, Math.ceil(error.retryAfterMs / 1000))} s`)
+              }
+              if (cliGate.timedOut()) throw new Error(`dispatch timed out after ${timeoutMs} ms`)
+              if (cliJob?.signal?.aborted === true) throw new Error('CLI dispatch aborted by the session')
+              throw error
+            }
+          }
+          let result
+          try {
+            result = await runCliTransport({
+              provider, model, route: cliRoute, task, permissionMode, sessionId: cliSessionArg, signal: cliSignal,
+            })
+          } catch (error) {
+            reportCli({ ok: false })
+            if (error?.code === 'CLI_TERMINATION_FAILED') throw error
+            if (cliGate.timedOut()) throw new Error(`dispatch timed out after ${timeoutMs} ms`)
+            if (cliJob?.signal?.aborted === true) throw new Error('CLI dispatch aborted by the session')
+            throw error
+          }
+          if (result.finish?.kind === 'error') {
+            const limited = classifyRateLimit(result.finish.failure ?? cliFailureText(result.finish))
+            reportCli(limited === undefined ? { ok: false } : { rateLimited: true, retryAfterMs: limited.retryAfterMs })
+            throw new Error(`CLI dispatch failed — ${cliFailureText(result.finish)}`)
+          }
+          if (result.finish?.kind === 'aborted') {
+            if (cliGate.timedOut()) throw new Error(`dispatch timed out after ${timeoutMs} ms`)
+            throw new Error('CLI dispatch aborted by the session')
+          }
+          const reply = result.text.trim()
+          const trace = Array.isArray(result.trace) ? result.trace : []
+          if (reply === '' && trace.length === 0) {
+            throw new Error(`CLI dispatch returned no text (finish: ${result.finish?.kind ?? 'none'})`)
+          }
+          const value = {
+            provider,
+            model,
+            reply: reply === ''
+              ? [`(no text answer after ${result.toolCalls} tool call${result.toolCalls === 1 ? '' : 's'}; trace follows)`, ...trace].join('\n')
+              : reply,
+            finish_reason: result.finish?.kind ?? 'unknown',
+            elapsed_ms: Date.now() - cliStartedAt,
+            cli_transport: true,
+            cli_permission_mode: permissionMode,
+          }
+          if (result.sessionId !== undefined) value.cli_session_id = result.sessionId
+          const projected = projectUsage(result.usage)
+          if (projected !== undefined) value.usage = projected
+          if (result.steps > 0) value.steps = result.steps
+          if (result.toolCalls > 0) value.tool_calls = result.toolCalls
+          if (result.toolNames.length > 0) value.tools_used = result.toolNames
+          if (expect !== undefined) value.expect_matched = reply.includes(expect)
+          value.job_row = cliJob === undefined ? 'no-jobs-service' : 'recorded'
+          annotateOwner(value, owner)
+          const note = sanitizeNotes((await readStore().catch(() => null))?.notes)[model]
+          if (note !== undefined) value.model_note = note
+          for (const line of trace) cliJob?.append(line)
+          cliJob?.append(value.reply)
+          reportCli({ ok: true })
+          cliJob?.settle('completed', `${value.elapsed_ms} ms · ${permissionMode} · ${value.reply.length} 字`)
+          return value
+        } catch (error) {
+          reportCli({ ok: false })
+          cliJob?.settle(cliJob?.signal?.aborted === true ? 'killed' : 'failed', jobReason(error))
+          throw error
+        } finally {
+          cliRelease?.()
+          cliGate.dispose()
+        }
+      }
+
+      if (args?.session_id !== undefined) {
+        throw new Error('"session_id" is only supported by the CLI transport')
       }
 
       // Parameter validation happens before the job and deadline exist, so a bad

@@ -6,6 +6,7 @@ import { mkdir, open, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { normalizePool, splitStationKey, stationKey } from './pool.js'
+import { sanitizeCliConfig } from './lib/cli-transport.js'
 
 /** Absolute path of the state file, inside the DSH home directory. */
 export function storePath() {
@@ -25,6 +26,9 @@ export function defaults() {
     // "decide from the host's provider descriptors", which is the default.
     routePolicy: {},
     toolAllow: [], // 空数组 = 不限制
+    // Optional CLI transport: disabled by default; only providers listed under
+    // providers use `dsh --profile headless --json` instead of ctx.llm.stream.
+    cli: { enabled: false, command: 'dsh', profile: 'headless', providers: {} },
   }
 }
 
@@ -220,6 +224,7 @@ function withDefaults(raw) {
     throttle: sanitizeThrottle(raw.throttle),
     routePolicy: sanitizeRoutePolicy(raw.routePolicy),
     toolAllow: sanitizeToolAllow(raw.toolAllow),
+    cli: sanitizeCliConfig(raw.cli),
   }
 }
 
@@ -280,6 +285,25 @@ export async function readStore(seed) {
 function nextState(current, patch) {
   const pool = patch?.pool === undefined ? current.pool : patch.pool
   const stations = normalizePool(pool)
+  const currentCli = sanitizeCliConfig(current.cli)
+  let cli = currentCli
+  if (patch?.cli !== undefined) {
+    const mergedProviders = { ...currentCli.providers }
+    if (patch.cli?.providers && typeof patch.cli.providers === 'object' && !Array.isArray(patch.cli.providers)) {
+      for (const [name, value] of Object.entries(patch.cli.providers)) {
+        if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+          mergedProviders[name] = { ...(mergedProviders[name] ?? {}), ...value }
+        } else {
+          mergedProviders[name] = value
+        }
+      }
+    }
+    cli = sanitizeCliConfig({
+      ...currentCli,
+      ...patch.cli,
+      providers: mergedProviders,
+    })
+  }
   return {
     ...current,
     ...patch,
@@ -292,6 +316,7 @@ function nextState(current, patch) {
     throttle: sanitizeThrottle(patch?.throttle === undefined ? current.throttle : patch.throttle),
     routePolicy: sanitizeRoutePolicy(patch?.routePolicy === undefined ? current.routePolicy : patch.routePolicy),
     toolAllow: sanitizeToolAllow(patch?.toolAllow === undefined ? current.toolAllow : patch.toolAllow),
+    cli,
   }
 }
 

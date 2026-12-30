@@ -1077,6 +1077,17 @@
       </div>
     </div>
     <div class="card">
+      <div class="card-head"><h2>CLI 派发</h2><p>可选：经 DSH headless CLI 派发</p></div>
+      <div class="form-row">
+        <div class="form-text">
+          <label class="form-title" for="cli-enabled">启用 CLI 派发</label>
+          <span class="note">开启后，<code>cli.providers</code> 中列出的 provider 改走 DSH CLI headless；其余 provider 仍走直连。CLI 模式不支持 temperature / max_tokens / reasoning_effort / max_steps、显式 tools 数组与非空白名单；provider 的 command / patches / approvalPolicy 需在 store.json 的 cli.providers 中配置。</span>
+          <span class="note" id="cli-providers-meta">尚未配置 CLI provider</span>
+        </div>
+        <div class="form-control"><input type="checkbox" id="cli-enabled"></div>
+      </div>
+    </div>
+    <div class="card">
       <div class="card-head"><h2>数据</h2><p>本地落盘</p></div>
       <div class="form-row">
         <div class="form-text">
@@ -1137,6 +1148,7 @@ const state = {
   settings: { autoOpen: true, port: 8791 },
   toolAllow: [],
   savedToolAllow: [],
+  cli: { enabled: false, providers: [] },
   catalog: null,
   toolLibrary: null,
   toolFilter: '',
@@ -1268,6 +1280,7 @@ function settingsUnsaved() {
     || Number($('port').value) !== Number(state.settings.port ?? 8791)
     || Number($('throttle-concurrency').value) !== Number(throttle.concurrency ?? 2)
     || Number($('throttle-rpm').value) !== Number(throttle.rpm ?? 30)
+    || $('cli-enabled').checked !== (state.cli?.enabled === true)
 }
 
 function refreshChrome() {
@@ -1913,6 +1926,19 @@ function renderSettings() {
   const allow = Array.isArray(state.toolAllow) ? state.toolAllow : []
   $('tool-allow').value = allow.join('\n')
   renderToolAllowMeta(allow)
+  const cli = state.cli && typeof state.cli === 'object' ? state.cli : {}
+  $('cli-enabled').checked = cli.enabled === true
+  renderCliMeta()
+}
+
+function renderCliMeta() {
+  const cli = state.cli && typeof state.cli === 'object' ? state.cli : {}
+  const providers = Array.isArray(cli.providers) ? cli.providers : []
+  $('cli-providers-meta').textContent = providers.length === 0
+    ? (cli.enabled === true
+        ? '已开启但尚未配置 CLI provider，当前不会改变任何路由'
+        : '尚未配置 CLI provider（需在 store.json 的 cli.providers 添加）')
+    : `已配置 ${providers.length} 个 CLI provider：${providers.join('、')}${cli.enabled === true ? '（已开启）' : '（未开启）'}`
 }
 
 function selectTab(tab) {
@@ -1942,6 +1968,7 @@ function switchTab(tab) {
           port: $('port').value,
           concurrency: $('throttle-concurrency').value,
           rpm: $('throttle-rpm').value,
+          cliEnabled: $('cli-enabled').checked,
         }
       : null
     renderSettings()
@@ -1951,6 +1978,7 @@ function switchTab(tab) {
       $('port').value = keep.port
       $('throttle-concurrency').value = keep.concurrency
       $('throttle-rpm').value = keep.rpm
+      $('cli-enabled').checked = keep.cliEnabled
       renderToolAllowMeta(parseToolAllow(keep.allow))
     }
   }
@@ -2511,6 +2539,7 @@ async function load() {
     state.toolAllow = Array.isArray(data.toolAllow) ? data.toolAllow.slice() : []
     state.savedToolAllow = state.toolAllow.slice()
     state.throttle = data.throttle ?? state.throttle
+    state.cli = data.cli && typeof data.cli === 'object' ? data.cli : { enabled: false, providers: [] }
     state.throttleView = data.throttleView ?? {}
     state.notes = data.notes ?? {}
     state.pricing = data.pricing ?? {}
@@ -2563,12 +2592,15 @@ async function save() {
         port: Number($('port').value),
         throttle: { concurrency: Number($('throttle-concurrency').value), rpm: Number($('throttle-rpm').value) },
         toolAllow: parseToolAllow($('tool-allow').value),
+        cli: { enabled: $('cli-enabled').checked },
       }
       const data = await api('/api/settings', { method: 'PUT', body: JSON.stringify(body) })
       state.toolAllow = Array.isArray(data.toolAllow) ? data.toolAllow.slice() : body.toolAllow
       state.savedToolAllow = state.toolAllow.slice()
       state.settings = data.settings
       if (data.throttle) state.throttle = data.throttle
+      if (data.cli) state.cli = data.cli
+      renderCliMeta()
       // Baselines are updated first; dirty then reflects edits made while the
       // request was in flight, and must not hide unsaved pool edits either.
       state.dirty = JSON.stringify(state.pool) !== JSON.stringify(state.savedPool) || settingsUnsaved()
@@ -2669,7 +2701,7 @@ $('revert').addEventListener('click', () => {
 })
 $('add-model').addEventListener('change', renderAddOptions)
 $('tool-allow').addEventListener('input', () => { markDirty(); renderToolAllowMeta(parseToolAllow($('tool-allow').value)) })
-for (const id of ['auto-open', 'port', 'throttle-concurrency', 'throttle-rpm']) {
+for (const id of ['auto-open', 'port', 'throttle-concurrency', 'throttle-rpm', 'cli-enabled']) {
   $(id).addEventListener('input', () => markDirty())
 }
 

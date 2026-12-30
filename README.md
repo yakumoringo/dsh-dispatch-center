@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <code>v0.20.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>206 tests</code>
+  <code>v0.20.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>214 tests</code>
 </p>
 
 <p align="center">
@@ -189,6 +189,36 @@ workspace/
 | `center_record` | Records one dispatched task attempt — success or failure |
 | `center_status` | Reconciles the ledger and reports gaps and the current run state |
 
+### Optional CLI transport (off by default)
+
+Providers listed under `cli.providers` in `~/.dsh/dsh-dispatch/store.json` can dispatch through **DSH's own headless CLI** (`dsh --profile headless --json -`) instead of `ctx.llm.stream`. Defaults stay direct; set `cli.enabled: true` and list only the providers that should use the CLI. The settings page exposes the `cli.enabled` master switch (the settings API accepts only `cli: { enabled: boolean }` and merges it with the on-disk provider config).
+
+```json
+{
+  "cli": {
+    "enabled": true,
+    "command": "dsh",
+    "profile": "headless",
+    "providers": {
+      "ali": {
+        "patch": ["C:/path/to/ali-provider-overlay.yml"],
+        "modelMap": { "deepseek-v4.1-flash-1214": "deepseek-v4.1-flash-1214" },
+        "permissionModes": { "read": "read-only", "write": "workspace-write", "full": "danger-full-access" },
+        "approvalPolicy": "never"
+      }
+    }
+  }
+}
+```
+
+- `command` must resolve to an executable or be on PATH; if `dsh` is not on PATH, set the full path (on Windows, e.g. `C:/Users/<you>/AppData/Local/Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd`).
+- `patch` adds `llm-pi-ai` provider definitions to the headless profile (see `docs/examples/dsh-cli-providers.example.yml`); each call also generates a temporary overlay pinning `agent-default-model` and feeds the task over stdin.
+- Provider fields: `command`, `profile`, `patch`/`patches`, `commandArgs`, `extraArgs`, `modelMap`, `permissionModes`, `approvalPolicy`, `sessionId`.
+- CLI mode is a full agent turn and cannot guarantee a tool-less request: `tools` must be explicitly `read`, `write` or `full` (mapped to `read-only`, `workspace-write`, `danger-full-access`). Omitted `tools`, `tools:"none"`, explicit `tools` arrays, `temperature`, `max_tokens`, `reasoning_effort`, `max_steps`, and a non-empty global `toolAllow` are rejected instead of silently ignored.
+- Results carry `cli_transport: true`, `cli_session_id`, and `cli_permission_mode`; pass `session_id` to continue a persisted CLI session. CLI calls still take a pool concurrency permit per provider, but one CLI process counts as one permit even if it makes several internal model calls.
+- Each call spawns a DSH headless process (about 5 s and 8,434 input tokens for a simple `pong` probe here), so this transport is off by default. `measureSpeed` still measures the direct route, not CLI latency.
+- Settings → CLI dispatch shows the master switch and configured provider names; the settings API only returns `{enabled, providers:[names]}` and never ships command/session details to the page.
+
 ## Permissions and limits
 
 - **Tool presets** — `none` (plain reply), `read` (inspection only), `write` (inspection plus writes, patches, shell and `job_kill`), `full` (everything this session can see, except this plugin's dispatch tools and `run_code`). `max_steps` defaults to 8 and caps at 8; the final round is always tool-free.
@@ -213,7 +243,7 @@ workspace/
 Requires Node.js (ESM). There is no build step and no runtime dependency beyond the DSH host.
 
 ```bash
-# 206 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger
+# 214 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger, CLI transport
 node --test "test/*.test.mjs" "center/test/*.test.mjs"
 
 # Live acceptance (reads your local DSH profile and store read-only; writes temp dirs)
