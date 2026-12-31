@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <code>v0.21.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>249 tests</code>
+  <code>v0.22.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>266 tests</code>
 </p>
 
 <p align="center">
@@ -219,6 +219,36 @@ Providers listed under `cli.providers` in `~/.dsh/dsh-dispatch/store.json` can d
 - Each call spawns a DSH headless process (about 5 s and 8,434 input tokens for a simple `pong` probe here), so this transport is off by default. `measureSpeed` still measures the direct route, not CLI latency.
 - Settings → CLI dispatch shows the master switch and configured provider names; the settings API only returns `{enabled, providers:[names]}` and never ships command/session details to the page.
 
+## WorkBuddy MCP bridge (dsh_dispatch)
+
+The five dispatch tools also work inside WorkBuddy. The repo ships a dependency-free stdio MCP adapter (`mcp/server.js`) that forwards each call to the running DSH plugin's loopback endpoint, where the same tool objects execute — pool, throttle, roles and error text match a DSH session.
+
+Prerequisite: DSH is running with this plugin loaded. On start the plugin writes its port, per-process token and a tool-schema snapshot to `~/.dsh/dsh-dispatch/runtime.json`.
+
+1. Add an entry under `mcpServers` in `~/.workbuddy/mcp.json` (use your real paths):
+
+```json
+{
+  "mcpServers": {
+    "dsh_dispatch": {
+      "type": "stdio",
+      "command": "C:/Users/<you>/AppData/Local/Programs/nodejs/node.exe",
+      "args": ["E:/path/to/dsh-dispatch-center/mcp/server.js"]
+    }
+  }
+}
+```
+
+2. Restart WorkBuddy so it reloads MCP. Tools appear as `mcp__dsh_dispatch__dispatch_model` and so on, with the same names, arguments and returned text as in DSH.
+3. Start DSH before opening the WorkBuddy session: the tool list is the snapshot written at plugin start. Without DSH the list is empty and calls return an actionable `dsh-dispatch bridge unavailable: …` error.
+
+Notes:
+
+- New plugin routes: `GET /api/dispatch/ping` and `POST /api/dispatch`, behind the same loopback `x-dispatch-token` as the pool UI; `DSH_DISPATCH_NO_UI=1` or `ui: false` disables the whole bridge.
+- Only the five dispatch tools are exposed — no pool-management writes and no role-table edits. Roles work through `dispatch_model({ role })`; WorkBuddy has no `agent/pre-step` hook, so `<default-roles>` is never injected there.
+- A WorkBuddy-originated dispatch has no DSH session: no DSH job row is recorded, and tool-loop visibility resolves through `ctx.tools` the same way (the current DSH host offers no session-scoped visibility without a session).
+- `notifications/cancelled` aborts the in-flight dispatch; `timeout_ms` still defaults to 120 s and caps at 600 s.
+
 ## Permissions and limits
 
 - **Tool presets** — `none` (plain reply), `read` (inspection only), `write` (inspection plus writes, patches, shell and `job_kill`), `full` (everything this session can see, except this plugin's dispatch tools and `run_code`). `max_steps` defaults to 8 and caps at 8; the final round is always tool-free.
@@ -243,7 +273,7 @@ Providers listed under `cli.providers` in `~/.dsh/dsh-dispatch/store.json` can d
 Requires Node.js (ESM). There is no build step and no runtime dependency beyond the DSH host.
 
 ```bash
-# 249 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger, CLI transport, roles
+# 266 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger, CLI transport, roles
 node --test "test/*.test.mjs" "center/test/*.test.mjs"
 
 # Live acceptance (reads your local DSH profile and store read-only; writes temp dirs)

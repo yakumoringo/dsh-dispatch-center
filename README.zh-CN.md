@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <code>v0.21.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>249 个测试</code>
+  <code>v0.22.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>266 个测试</code>
 </p>
 
 <p align="center">
@@ -222,6 +222,36 @@ workspace/
 - 每次 CLI 派发会启动一次 DSH headless 进程（本机实测一次 `只回复：pong` 约 5 秒、inputTokens 8434），所以默认关闭。
 - 设置页「设置 → CLI 派发」提供总开关与已配置 provider 摘要；设置 API 只返回 `{enabled, providers:[names]}`，不会把命令/会话参数带到页面。
 
+## WorkBuddy MCP 桥（dsh_dispatch）
+
+DSH 里的五个派发工具也能在 WorkBuddy 里用。仓库自带一个零依赖的 stdio MCP 适配层（`mcp/server.js`），它把调用转发给运行中的 DSH 插件的回环端点，由插件用同一套工具对象执行——号池、限流、角色与报错原文都和 DSH 会话一致。
+
+前提：DSH 正在运行且加载了本插件。插件启动时会把端口、每进程 token 与工具 schema 快照写进 `~/.dsh/dsh-dispatch/runtime.json`。
+
+1. 在 `~/.workbuddy/mcp.json` 的 `mcpServers` 下加入一条（路径换成本机实际路径）：
+
+```json
+{
+  "mcpServers": {
+    "dsh_dispatch": {
+      "type": "stdio",
+      "command": "C:/Users/<you>/AppData/Local/Programs/nodejs/node.exe",
+      "args": ["E:/path/to/dsh-dispatch-center/mcp/server.js"]
+    }
+  }
+}
+```
+
+2. 重启 WorkBuddy，让它重新加载 MCP。工具在 WorkBuddy 中显示为 `mcp__dsh_dispatch__dispatch_model` 等，工具名、参数与返回文本与 DSH 相同。
+3. 先启动 DSH，再开 WorkBuddy 会话：工具列表是插件启动时写进 `runtime.json` 的快照；DSH 没跑时列表为空，调用会返回带修复提示的 `dsh-dispatch bridge unavailable: …`。
+
+说明：
+
+- 插件侧新增 `GET /api/dispatch/ping` 与 `POST /api/dispatch`，与号池页面共用同一把 `x-dispatch-token`，仅回环可达；设了 `DSH_DISPATCH_NO_UI=1` 或 `ui: false` 时整条桥不启用。
+- 只开放五个派发工具，不含号池管理写操作与角色表读写；角色经 `dispatch_model({ role })` 生效。WorkBuddy 没有 `agent/pre-step` 钩子，不会注入 `<default-roles>` 段落。
+- 从 WorkBuddy 发起的派发没有 DSH 会话：不登记 DSH 后台任务行，工具循环的可见工具同样按 `ctx.tools` 解析（没有会话时由宿主决定，当前 DSH 宿主不提供会话级工具可见性）。
+- 取消 MCP 请求（`notifications/cancelled`）会中止在途派发；单次派发沿用 `timeout_ms`（默认 120 秒、上限 600 秒）。
+
 ## 权限与边界
 
 - **工具预设** —— `none`（纯回答）、`read`（只读查看）、`write`（只读 + 写入、补丁、shell 与 `job_kill`）、`full`（本会话可见的一切，除了本插件自己的派发工具与 `run_code`）。`max_steps` 默认 8、上限 8；最后一轮强制不带工具。
@@ -246,7 +276,7 @@ workspace/
 需要 Node.js（ESM）。没有构建步骤，除 DSH host 外没有运行时依赖。
 
 ```bash
-# 249 个单元测试：存储、号池、限流、路由归属、UI 服务、调度账本、CLI 传输、角色
+# 266 个单元测试：存储、号池、限流、路由归属、UI 服务、调度账本、CLI 传输、角色
 node --test "test/*.test.mjs" "center/test/*.test.mjs"
 
 # 真实环境验收（只读本机 DSH profile 与 store；写入仅限临时目录）

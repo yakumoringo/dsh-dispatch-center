@@ -137,6 +137,15 @@ The server binds loopback only, requires the `x-dispatch-token` header on `/api/
 - The settings page exposes a `cli.enabled` master toggle and configured provider names; `PUT /api/settings` accepts only `cli: {enabled: boolean}` and merges it with the on-disk provider config, while `GET /api/state` returns only `{enabled, providers: [names]}` (no command/session detail). Full provider config remains in `store.json`.
 - Fail closed: bad/missing overlay, spawn failure, malformed NDJSON, timeout/abort or nonzero exit fails the dispatch and settles the job row; it never falls back to direct dispatch and double-bills.
 
+## WorkBuddy MCP bridge (0.22.0)
+
+WorkBuddy reaches the same five dispatch tools through the repo's stdio MCP adapter (`mcp/server.js`); calls execute inside the DSH process and share the pool, throttle and role table with DSH sessions.
+
+- Plugin endpoints (both behind the `/api/*` `x-dispatch-token`, loopback only): `GET /api/dispatch/ping` returns `{ ok, pid, version, startedAt }`; `POST /api/dispatch` takes `{ tool, args }`, admits only the five `dispatch_*` tools, runs `tool.execute(args, { signal })` and returns `{ ok: true, text }` (the `output.render` text a DSH model would see) or `{ ok: false, text }` (original error). A dropped client aborts the in-flight dispatch; the server's `requestTimeout` is raised to 660 s to cover the 600 s dispatch cap.
+- Discovery file: written on plugin start/reload to `~/.dsh/dsh-dispatch/runtime.json` (`pid`, `port`, `url`, `token`, `version`, `startedAt`, `updatedAt`, `tools` snapshot) and removed on close only if the token still matches; `DSH_DISPATCH_NO_UI=1` or `ui:false` starts neither the endpoint nor the file. `DSH_DISPATCH_RUNTIME` overrides the path (tests).
+- MCP layer: newline-delimited JSON-RPC 2.0 over stdio with `initialize`, `ping`, `tools/list` (schema snapshot from the discovery file), `tools/call` and `notifications/cancelled`; the discovery file is re-read before every call, with one re-read/retry on 403; when the plugin is unreachable `tools/call` returns an actionable `dsh-dispatch bridge unavailable: …` error.
+- Differences from a DSH session: no DSH session context (`exec` carries only `signal`); no DSH job row is recorded (`job_row` is `no-jobs-service`); roles work via `dispatch_model({ role })`, and `<default-roles>` is not injected on the WorkBuddy side.
+
 ## Limits
 
 - **No session history.** The request carries exactly the turns passed in `prompt` or `messages`. Tools are opt-in: without `tools` the worker gets one plain turn, with it the loop is bounded by `max_steps` and always ends with a tool-free round.

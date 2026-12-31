@@ -29,7 +29,7 @@ import { classifyRouteOwner, ROUTE_OWNER_PLUGIN, ROUTE_OWNER_POOL } from './lib/
 import { createModelAdmin } from './lib/model-settings.js'
 import { createThrottle, ThrottleCoolingError } from './lib/throttle.js'
 import { resolveCliRoute, cliTaskText, runCliTransport, cliFailureText } from './lib/cli-transport.js'
-import { readStore, sanitizeNotes, sanitizeRoutePolicy, sanitizeToolAllow, updateNote, updatePricing, updateRouteOwner, updateSpeed, writeStore, storePath } from './store.js'
+import { readStore, sanitizeNotes, sanitizeRoutePolicy, sanitizeToolAllow, updateNote, updatePricing, updateRouteOwner, updateSpeed, writeStore, storePath, runtimePath } from './store.js'
 import { startUiServer } from './ui/server.js'
 import { applyRoleToMessages, findRole, renderRoleRoster, sanitizeRoles } from './lib/roles.js'
 import { spawn } from 'node:child_process'
@@ -1771,6 +1771,15 @@ export async function apply(ctx, config = {}) {
   }
   const state = createPoolState(stored.pool)
   const throttle = createThrottle(stored.throttle)
+  // One set of tool objects serves both DSH sessions and the WorkBuddy bridge,
+  // so the two surfaces cannot drift apart.
+  const dispatchTools = {
+    dispatch_model: dispatchModelTool(ctx, state, throttle),
+    dispatch_catalog: catalogTool(ctx),
+    dispatch_permissions: permissionsTool(ctx),
+    dispatch_ui_status: uiStatusTool(state),
+    dispatch_open_ui: openUiTool(),
+  }
   // A hot reload must not leave the old queue able to admit into the next instance.
   ctx.effect(() => () => throttle.dispose())
 
@@ -1789,6 +1798,7 @@ export async function apply(ctx, config = {}) {
         throttle,
         speedTest: options => measureSpeed(ctx, state, throttle, options),
         preferredPort: stored.ui.port,
+        dispatch: { tools: dispatchTools, runtimeFile: runtimePath() },
       })
       uiState = { url: server.url, port: server.port, error: undefined }
       ctx.effect(() => () => {
@@ -1810,11 +1820,11 @@ export async function apply(ctx, config = {}) {
     ctx.logger?.warn?.('dsh-dispatch: the tools service is unavailable; dispatch tools were not registered')
     return
   }
-  ctx.effect(() => ctx.tools.register(dispatchModelTool(ctx, state, throttle), 'dsh-dispatch dispatch_model tool'))
-  ctx.effect(() => ctx.tools.register(catalogTool(ctx), 'dsh-dispatch dispatch_catalog tool'))
-  ctx.effect(() => ctx.tools.register(uiStatusTool(state), 'dsh-dispatch dispatch_ui_status tool'))
-  ctx.effect(() => ctx.tools.register(openUiTool(), 'dsh-dispatch dispatch_open_ui tool'))
-  ctx.effect(() => ctx.tools.register(permissionsTool(ctx), 'dsh-dispatch dispatch_permissions tool'))
+  ctx.effect(() => ctx.tools.register(dispatchTools.dispatch_model, 'dsh-dispatch dispatch_model tool'))
+  ctx.effect(() => ctx.tools.register(dispatchTools.dispatch_catalog, 'dsh-dispatch dispatch_catalog tool'))
+  ctx.effect(() => ctx.tools.register(dispatchTools.dispatch_ui_status, 'dsh-dispatch dispatch_ui_status tool'))
+  ctx.effect(() => ctx.tools.register(dispatchTools.dispatch_open_ui, 'dsh-dispatch dispatch_open_ui tool'))
+  ctx.effect(() => ctx.tools.register(dispatchTools.dispatch_permissions, 'dsh-dispatch dispatch_permissions tool'))
   installRoleRoster(ctx)
 }
 

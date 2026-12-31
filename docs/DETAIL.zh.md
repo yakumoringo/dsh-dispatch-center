@@ -178,6 +178,15 @@
 - 设置页提供 `cli.enabled` 总开关与已配置 provider 摘要；`PUT /api/settings` 只接受 `cli: {enabled: boolean}` 并与磁盘上的 provider 配置合并，`GET /api/state` 只返回 `{enabled, providers: [names]}`，不向页面暴露命令/会话参数。完整 provider 配置仍在 `store.json` 编辑。
 - 失败关闭：CLI overlay 缺失、命令无法启动、NDJSON 非法、超时/取消、非零退出都会让本次派发失败并 settle job 行，不会回退到直连后重复扣费。
 
+## WorkBuddy MCP 桥（0.22.0）
+
+WorkBuddy 通过仓库自带的 stdio MCP 适配层 `mcp/server.js` 调这五个派发工具，调用最终在 DSH 进程里执行，与 DSH 会话共用号池、限流与角色表。
+
+- 插件侧端点（都走 `/api/*` 同一把 `x-dispatch-token`，仅回环）：`GET /api/dispatch/ping` 返回 `{ ok, pid, version, startedAt }`；`POST /api/dispatch` 接受 `{ tool, args }`，只放行五个 `dispatch_*` 工具，执行 `tool.execute(args, { signal })` 并返回 `{ ok: true, text }`（`text` 为 DSH 模型会看到的 `output.render` 文本）或 `{ ok: false, text }`（原始报错）。请求断开时 abort 在途派发；服务端 `requestTimeout` 放宽到 660 s 以容纳 600 s 上限的派发。
+- 发现文件：插件启动/重载时写 `~/.dsh/dsh-dispatch/runtime.json`（`pid`、`port`、`url`、`token`、`version`、`startedAt`、`updatedAt`、`tools` 快照），关闭时仅当 token 仍匹配才删除；`DSH_DISPATCH_NO_UI=1` 或 `ui:false` 时不启动端点也不写文件。`DSH_DISPATCH_RUNTIME` 可覆盖路径（测试用）。
+- MCP 层：stdio 按行 JSON-RPC 2.0，支持 `initialize`、`ping`、`tools/list`（读发现文件里的工具快照）、`tools/call`、`notifications/cancelled`；每次调用前重读发现文件，403 时重读并重试一次；插件不可达时 `tools/call` 返回 `dsh-dispatch bridge unavailable: …` 的可操作错误。
+- 与 DSH 会话的差异：没有 DSH 会话上下文，`exec` 只带 `signal`；不登记 DSH 后台任务行（`job_row` 为 `no-jobs-service`）；角色经 `dispatch_model({ role })` 生效，WorkBuddy 侧不注入 `<default-roles>`。
+
 ## 限制
 
 - **不带会话历史**：请求只带 `prompt` 或 `messages` 里给的那些轮次。工具按次开启：不给 `tools` 就只有一轮纯文本，给了则循环受 `max_steps` 约束，且最后一轮不带工具。

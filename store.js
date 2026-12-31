@@ -14,6 +14,15 @@ export function storePath() {
   return process.env.DSH_DISPATCH_STORE ?? path.join(homedir(), '.dsh', 'dsh-dispatch', 'store.json')
 }
 
+/**
+ * Absolute path of the local discovery file a WorkBuddy MCP bridge reads:
+ * the Web UI loopback port, its per-process token, and a snapshot of the
+ * dispatch tool schemas. Sits beside store.json so a test store redirects it.
+ */
+export function runtimePath() {
+  return process.env.DSH_DISPATCH_RUNTIME ?? path.join(path.dirname(storePath()), 'runtime.json')
+}
+
 /** Defaults applied when a field is absent from disk. */
 export function defaults() {
   return {

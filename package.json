@@ -1,6 +1,6 @@
 {
   "name": "dsh-dispatch-center",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "private": true,
   "license": "MIT",
   "description": "Dispatch to any configured provider/model route — one prompt, a conversation, or a bounded tool loop with permission presets — with a browser UI for managing the model pool. Also ships the 调度中心 session mode (center/ subpath) with its ledger tools.",
@@ -12,6 +12,7 @@
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./ui/*": "./ui/*",
+    "./mcp/*": "./mcp/*",
     "./store.js": "./store.js",
     "./pool.js": "./pool.js",
     "./lib/dsml.js": "./lib/dsml.js"
@@ -22,6 +23,7 @@
     "lib",
     "store.js",
     "ui",
+    "mcp",
     "center/index.js",
     "center/lib",
     "cordis.patch.yml",

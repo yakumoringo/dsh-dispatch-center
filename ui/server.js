@@ -7,8 +7,9 @@
  */
 
 import { createServer } from 'node:http'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
+import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { normalizePool, stationKey } from '../pool.js'
@@ -65,6 +66,27 @@ function sendJson(res, status, value) {
   res.end(body)
 }
 
+/**
+ * The text a DSH model step would see for this tool value: the tool's own
+ * output.render when it has one, otherwise a readable JSON fallback. The MCP
+ * bridge returns exactly this string, so WorkBuddy reads what DSH reads.
+ */
+function renderToolText(tool, args, value) {
+  const output = tool?.output
+  if (output !== undefined && typeof output.render === 'function') {
+    const blocks = output.render(args, value)
+    if (typeof blocks === 'string') return blocks
+    if (Array.isArray(blocks)) {
+      const text = blocks
+        .filter(block => block !== null && typeof block === 'object' && block.type === 'text' && typeof block.text === 'string')
+        .map(block => block.text)
+        .join('\n')
+      if (text !== '') return text
+    }
+  }
+  return typeof value === 'string' ? value : JSON.stringify(value ?? null, null, 2)
+}
+
 /** Strict same-origin check: http scheme, loopback host, the running port. */
 function sameOrigin(origin, port) {
   try {
@@ -86,9 +108,23 @@ function sameOrigin(origin, port) {
  * @param options.throttle - outbound limiter, for the pool cooling view.
  * @param options.speedTest - async ({ model, provider }) => { ms, provider };
  *                             measures one round trip for the speed column.
+ * @param options.dispatch - optional WorkBuddy bridge: { tools, runtimeFile }.
+ *                            tools maps tool name -> DSH tool definition
+ *                            (execute(args, exec)); GET /api/dispatch/ping and
+ *                            POST /api/dispatch expose them behind the same
+ *                            loopback token, and runtimeFile receives the
+ *                            port/token/tool-schema snapshot for the MCP layer.
  */
-export async function startUiServer({ store, state, catalog, models, preferredPort, throttle, speedTest }) {
+export async function startUiServer({ store, state, catalog, models, preferredPort, throttle, speedTest, dispatch }) {
   const token = randomBytes(16).toString('hex')
+  const dispatchTools = dispatch?.tools
+  const dispatchRuntimeFile = typeof dispatch?.runtimeFile === 'string' && dispatch.runtimeFile !== '' ? dispatch.runtimeFile : undefined
+  const dispatchStartedAt = new Date().toISOString()
+  const dispatchVersion = dispatchTools === undefined
+    ? undefined
+    : await readFile(new URL('../package.json', import.meta.url), 'utf8')
+      .then(text => JSON.parse(text).version)
+      .catch(() => undefined)
   let port = 0
   /**
    * One speed probe at a time per model. Two tabs (or a batch plus a manual
@@ -146,6 +182,40 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
       if (route.startsWith('/api/')) {
         if (req.headers['x-dispatch-token'] !== token) {
           sendJson(res, 403, { error: 'missing or stale token; reload the page' })
+          return
+        }
+        // WorkBuddy bridge: the same five dispatch tools DSH registers, run in
+        // this process so ctx.llm, the pool throttle and the store are shared.
+        if (dispatchTools !== undefined && route === '/api/dispatch/ping' && req.method === 'GET') {
+          sendJson(res, 200, { ok: true, pid: process.pid, version: dispatchVersion, startedAt: dispatchStartedAt })
+          return
+        }
+        if (dispatchTools !== undefined && route === '/api/dispatch' && req.method === 'POST') {
+          const body = await readBody(req)
+          const name = typeof body?.tool === 'string' ? body.tool : ''
+          const tool = Object.hasOwn(dispatchTools, name) ? dispatchTools[name] : undefined
+          if (tool === undefined || typeof tool.execute !== 'function') {
+            sendJson(res, 200, { ok: false, text: `unknown dispatch tool "${name}"` })
+            return
+          }
+          const args = body?.args ?? {}
+          if (args === null || typeof args !== 'object' || Array.isArray(args)) {
+            sendJson(res, 200, { ok: false, text: 'argument "args" must be an object' })
+            return
+          }
+          const controller = new AbortController()
+          const onClose = () => {
+            if (!res.writableEnded) controller.abort(new Error('client closed the request'))
+          }
+          res.on('close', onClose)
+          try {
+            const value = await tool.execute(args, { signal: controller.signal })
+            sendJson(res, 200, { ok: true, text: renderToolText(tool, args, value) })
+          } catch (error) {
+            sendJson(res, 200, { ok: false, text: String(error?.message ?? error) })
+          } finally {
+            res.off('close', onClose)
+          }
           return
         }
         if (route === '/api/state' && req.method === 'GET') {
@@ -433,6 +503,10 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
     }
   })
 
+  // A single dispatch may run for up to 600 s; Node's default 300 s request
+  // timeout would cut the bridge off mid-dispatch.
+  if (dispatchTools !== undefined) server.requestTimeout = 660_000
+
   /** Listen once on the preferred port, then on any free port. */
   const listen = (wanted) => new Promise((resolve, reject) => {
     const onError = (error) => {
@@ -457,10 +531,41 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
   }
   port = server.address().port
 
+  if (dispatchTools !== undefined && dispatchRuntimeFile !== undefined) {
+    const record = {
+      pid: process.pid,
+      port,
+      url: `http://127.0.0.1:${port}/`,
+      token,
+      version: dispatchVersion,
+      startedAt: dispatchStartedAt,
+      updatedAt: new Date().toISOString(),
+      tools: Object.values(dispatchTools).map(tool => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.parameters ?? { type: 'object', properties: {} },
+      })),
+    }
+    try {
+      await mkdir(dirname(dispatchRuntimeFile), { recursive: true })
+      await writeFile(dispatchRuntimeFile, JSON.stringify(record, null, 2), 'utf8')
+    } catch (error) {
+      console.error('[dsh-dispatch] dispatch bridge runtime file not written:', error)
+    }
+  }
+
   return {
     port,
     url: `http://127.0.0.1:${port}/`,
     async close() {
+      if (dispatchTools !== undefined && dispatchRuntimeFile !== undefined) {
+        // A reload starts a new server with a new token; only remove the file
+        // when it still belongs to this instance.
+        try {
+          const current = JSON.parse(await readFile(dispatchRuntimeFile, 'utf8'))
+          if (current?.token === token) await rm(dispatchRuntimeFile, { force: true })
+        } catch {}
+      }
       await new Promise((resolve) => server.close(() => resolve()))
     },
   }
