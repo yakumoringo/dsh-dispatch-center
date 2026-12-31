@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <code>v0.20.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>214 tests</code>
+  <code>v0.21.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>249 tests</code>
 </p>
 
 <p align="center">
@@ -243,7 +243,7 @@ Providers listed under `cli.providers` in `~/.dsh/dsh-dispatch/store.json` can d
 Requires Node.js (ESM). There is no build step and no runtime dependency beyond the DSH host.
 
 ```bash
-# 214 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger, CLI transport
+# 249 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger, CLI transport, roles
 node --test "test/*.test.mjs" "center/test/*.test.mjs"
 
 # Live acceptance (reads your local DSH profile and store read-only; writes temp dirs)
