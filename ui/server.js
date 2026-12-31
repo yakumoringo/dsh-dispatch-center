@@ -13,10 +13,13 @@ import { fileURLToPath } from 'node:url'
 
 import { normalizePool, stationKey } from '../pool.js'
 import { sanitizeToolAllow } from '../store.js'
+import { validateRoles } from '../lib/roles.js'
 import { TOOL_LIBRARY } from './tool-library.js'
 
 const INDEX_PATH = fileURLToPath(new URL('./index.html', import.meta.url))
-const MAX_BODY_BYTES = 64 * 1024
+// The role table may carry 50 roles with 2000-character prompts each, so the
+// JSON body cap has room for the whole table plus envelope.
+const MAX_BODY_BYTES = 1024 * 1024
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/
 
 /** Read a JSON request body, bounded so one client cannot exhaust memory. */
@@ -157,6 +160,7 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
             throttle: stored.throttle,
             routePolicy: stored.routePolicy ?? {},
             toolAllow: stored.toolAllow ?? [],
+            roles: stored.roles ?? [],
             cli: cliSettingsView(stored.cli),
             throttleView: throttle?.viewAll() ?? {},
           })
@@ -223,6 +227,22 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
         if (route === '/api/tools' && req.method === 'GET') {
           const count = TOOL_LIBRARY.reduce((sum, group) => sum + group.tools.length, 0)
           sendJson(res, 200, { groups: TOOL_LIBRARY, count, generatedAt: new Date().toISOString() })
+          return
+        }
+        if (route === '/api/roles' && req.method === 'GET') {
+          const stored = await store.read()
+          sendJson(res, 200, { roles: stored.roles ?? [] })
+          return
+        }
+        if (route === '/api/roles' && req.method === 'PUT') {
+          const body = await readBody(req)
+          const checked = validateRoles(body?.roles)
+          if (!checked.ok) {
+            sendJson(res, 400, { error: checked.error })
+            return
+          }
+          const saved = await store.write({ roles: checked.roles })
+          sendJson(res, 200, { ok: true, roles: saved.roles ?? [] })
           return
         }
         if (route === '/api/notes' && req.method === 'PUT') {

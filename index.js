@@ -31,6 +31,7 @@ import { createThrottle, ThrottleCoolingError } from './lib/throttle.js'
 import { resolveCliRoute, cliTaskText, runCliTransport, cliFailureText } from './lib/cli-transport.js'
 import { readStore, sanitizeNotes, sanitizeRoutePolicy, sanitizeToolAllow, updateNote, updatePricing, updateRouteOwner, updateSpeed, writeStore, storePath } from './store.js'
 import { startUiServer } from './ui/server.js'
+import { applyRoleToMessages, findRole, renderRoleRoster, sanitizeRoles } from './lib/roles.js'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 
@@ -394,6 +395,10 @@ const dispatchOutput = {
         type: 'string',
         description: 'The permission mode passed to the DSH CLI for this dispatch.',
       },
+      role: {
+        type: 'string',
+        description: 'Role name this dispatch ran as, present only when the caller passed "role".',
+      },
     },
     required: ['provider', 'model', 'reply', 'finish_reason', 'elapsed_ms'],
     additionalProperties: false,
@@ -409,6 +414,7 @@ const dispatchOutput = {
     const head = `${value.provider}/${value.model} · ${value.finish_reason} · ${value.elapsed_ms} ms${usageText}${loopText}`
       + (value.route_owner === ROUTE_OWNER_PLUGIN ? ` · ${value.owner_label ?? '插件自有'}（该插件自行调度）` : '')
       + (value.cli_transport === true ? ` · CLI${value.cli_permission_mode ? ` (${value.cli_permission_mode})` : ''}` : '')
+      + (value.role === undefined ? '' : ` · 角色 ${value.role}`)
     const mismatch = value.expect_matched === false
       ? `\n\n[the expected text was not found in this reply: ${String(args?.expect ?? '').slice(0, 120)}]`
       : ''
@@ -569,9 +575,10 @@ function dispatchPreview(prompt, history) {
 }
 
 /** One-line job label: the route plus the request preview, like a bash command. */
-function dispatchLabel({ provider, model, prompt, history }) {
+function dispatchLabel({ provider, model, prompt, history, role }) {
   const preview = dispatchPreview(prompt, history)
-  return preview === '' ? provider + ' / ' + model : provider + ' / ' + model + ' · ' + preview
+  const route = provider + ' / ' + model + (role === undefined ? '' : ' · 角色 ' + role)
+  return preview === '' ? route : route + ' · ' + preview
 }
 
 /** One short terminal reason for a job settlement. */
@@ -826,6 +833,7 @@ export function dispatchModelTool(ctx, state, throttle) {
     name: 'dispatch_model',
     description: [
       'Send a prompt, or a whole conversation, to a provider/model route configured in DSH settings and return its reply.',
+      'Pass "role" (a role name from the 默认角色分配 page of the 模型号池 UI) to dispatch as that default role: the role supplies provider and model, and its duty and short prompt are prepended to the worker prompt; omit provider/model, or repeat the role\'s own pair.',
       'Use dispatch_catalog first to learn the configured provider ids and model ids.',
       'Only pairs enabled on the 号池 page may be dispatched; a disabled or unlisted pair is refused.',
       'Give either "prompt" for one user turn or "messages" for multi-turn history, never both.',
@@ -837,6 +845,10 @@ export function dispatchModelTool(ctx, state, throttle) {
     parameters: {
       type: 'object',
       properties: {
+        role: {
+          type: 'string',
+          description: 'Optional role name from the 默认角色分配 page. The role supplies provider and model, and its duty and short prompt are prepended to the worker prompt; omit provider and model, or repeat the role\'s own pair.',
+        },
         provider: {
           type: 'string',
           description: 'Optional provider route id from settings. Omit it to let the 模型号池 pick the most preferred station that serves this model; without a pool entry the first configured route advertising the model wins.',
@@ -912,13 +924,15 @@ export function dispatchModelTool(ctx, state, throttle) {
           description: 'CLI transport only: adopt this persisted DSH headless session id (passed as --session-id). The session must belong to the same cwd/profile.',
         },
       },
-      required: ['model'],
+      // No top-level required: a call names either "model" or "role" (the role
+      // supplies the model); execute() refuses a call that names neither.
       additionalProperties: false,
     },
     output: dispatchOutput,
     isConcurrencySafe: () => true,
     presentCall(args) {
-      const model = typeof args?.model === 'string' ? args.model : 'a configured model'
+      const role = typeof args?.role === 'string' && args.role.trim() !== '' ? args.role.trim() : undefined
+      const model = typeof args?.model === 'string' ? args.model : (role ?? 'a configured model')
       const route = typeof args?.provider === 'string' ? `${args.provider}/${model}` : model
       const prompt = typeof args?.prompt === 'string' ? args.prompt.replace(/\s+/g, ' ').slice(0, 80) : undefined
       const turns = Array.isArray(args?.messages) ? args.messages.length : undefined
@@ -926,7 +940,7 @@ export function dispatchModelTool(ctx, state, throttle) {
       return { card: 'generic', title: `Dispatch to ${route}`, kind: 'execute', rawInput }
     },
     async execute(args, exec) {
-      const model = requireString(args?.model, 'model')
+      const roleName = args?.role === undefined ? undefined : requireString(args.role, 'role')
       const explicitProvider = args?.provider === undefined ? undefined : requireString(args.provider, 'provider')
       // Read the overrides once: route selection and the scheduling decision must
       // see the same table, and a store read is cheap next to a model round.
@@ -943,7 +957,26 @@ export function dispatchModelTool(ctx, state, throttle) {
       }
       const routePolicy = sanitizeRoutePolicy(stored?.routePolicy)
       const descriptors = configurableRoutes(ctx)
-      const provider = explicitProvider ?? (await resolveProvider(ctx, state, model, throttle, { descriptors, routePolicy }))
+      // A role fixes its own station and model: a conflicting explicit value is
+      // refused rather than silently overridden, so the log says what ran.
+      const roles = sanitizeRoles(stored?.roles)
+      const role = roleName === undefined ? undefined : findRole(roles, roleName)
+      if (roleName !== undefined && role === undefined) {
+        const available = roles.map(item => item.name).join(', ') || 'none'
+        throw new Error(`unknown role "${roleName}"; available roles: ${available}`)
+      }
+      const explicitModel = args?.model === undefined ? undefined : requireString(args.model, 'model')
+      if (role === undefined && explicitModel === undefined) {
+        throw new Error('argument "model" must be a non-empty string (or pass "role")')
+      }
+      if (role !== undefined && explicitModel !== undefined && explicitModel.trim() !== role.model) {
+        throw new Error(`role "${role.name}" binds model "${role.model}"; conflicting explicit model "${explicitModel}"`)
+      }
+      if (role !== undefined && explicitProvider !== undefined && explicitProvider.trim() !== role.provider) {
+        throw new Error(`role "${role.name}" binds provider "${role.provider}"; conflicting explicit provider "${explicitProvider}"`)
+      }
+      const model = explicitModel ?? role.model
+      const provider = explicitProvider ?? role?.provider ?? (await resolveProvider(ctx, state, model, throttle, { descriptors, routePolicy }))
       // Red line: a dispatch may only use a pair the 号池 settings have enabled.
       assertEnabledTarget(state, provider, model)
       // Who schedules this route: the pool wraps the routes it transports itself; a
@@ -958,7 +991,10 @@ export function dispatchModelTool(ctx, state, throttle) {
       if ((prompt === undefined) === (history === undefined)) {
         throw new Error('give exactly one of "prompt" (one user turn) or "messages" (a conversation)')
       }
-      const messages = history ?? [{ role: 'user', content: textBlock(prompt) }]
+      const bareMessages = history ?? [{ role: 'user', content: textBlock(prompt) }]
+      // The role's duty and short prompt travel ahead of the first user turn;
+      // the raw prompt stays as it was for the job label and the row preview.
+      const messages = role === undefined ? bareMessages : applyRoleToMessages(role, bareMessages)
       const system = args?.system === undefined ? undefined : requireString(args.system, 'system')
       const reasoningEffort = args?.reasoning_effort === undefined
         ? undefined
@@ -998,7 +1034,7 @@ export function dispatchModelTool(ctx, state, throttle) {
         const task = cliTaskText(messages, system)
         const cliStartedAt = Date.now()
         const cliGate = createDeadline(exec.signal, timeoutMs)
-        const cliJob = startDispatchJob(ctx, exec, { provider, model, prompt, history: args?.messages })
+        const cliJob = startDispatchJob(ctx, exec, { provider, model, prompt, history: args?.messages, role: role?.name })
         const cliSignal = cliJob === undefined ? cliGate.signal : AbortSignal.any([cliGate.signal, cliJob.signal])
         cliJob?.progress(`waiting for the CLI agent · ${permissionMode}`)
         let cliRelease
@@ -1050,6 +1086,7 @@ export function dispatchModelTool(ctx, state, throttle) {
           const value = {
             provider,
             model,
+            ...(role === undefined ? {} : { role: role.name }),
             reply: reply === ''
               ? [`(no text answer after ${result.toolCalls} tool call${result.toolCalls === 1 ? '' : 's'}; trace follows)`, ...trace].join('\n')
               : reply,
@@ -1098,7 +1135,7 @@ export function dispatchModelTool(ctx, state, throttle) {
 
       const startedAt = Date.now()
       const gate = createDeadline(exec.signal, timeoutMs)
-      const job = startDispatchJob(ctx, exec, { provider, model, prompt, history: args?.messages })
+      const job = startDispatchJob(ctx, exec, { provider, model, prompt, history: args?.messages, role: role?.name })
       const signal = job === undefined ? gate.signal : AbortSignal.any([gate.signal, job.signal])
       // One stable affinity id for the whole dispatch. The job row already has one;
       // a plugin-owned adapter derives its session affinity from this field, so it
@@ -1308,6 +1345,7 @@ export function dispatchModelTool(ctx, state, throttle) {
         const value = {
           provider,
           model,
+          ...(role === undefined ? {} : { role: role.name }),
           reply,
           finish_reason: finish?.kind ?? 'unknown',
           elapsed_ms: Date.now() - startedAt,
@@ -1683,6 +1721,43 @@ const storeFace = {
 }
 
 /**
+ * Inject the default-role roster into every session that loads this plugin.
+ *
+ * It rides the same `agent/pre-step` waterfall that `dsh-time-context` and
+ * `dsh-agent-instructions` use: the roster is appended as one durable user
+ * message to the step's messages. The block is sent again only when the table
+ * changed since the last block for that agent, so an edit lands on the very
+ * next step while an unchanged roster costs nothing after the first step.
+ * @param ctx - the plugin's Cordis context.
+ */
+function installRoleRoster(ctx) {
+  if (typeof ctx?.on !== 'function') return
+  const lastByAgent = new WeakMap()
+  const listener = async ({ agent, signal }, next) => {
+    const decision = await next()
+    if (decision?.kind !== 'enter' || signal?.aborted === true) return decision
+    try {
+      const stored = await readStore()
+      const text = renderRoleRoster(sanitizeRoles(stored?.roles))
+      if (text === '' || lastByAgent.get(agent) === text) return decision
+      lastByAgent.set(agent, text)
+      const message = {
+        id: randomUUID(),
+        role: 'user',
+        content: [{ type: 'text', text }],
+        source: { kind: 'dispatch-roles', form: 'snapshot', sections: [{ name: 'default-roles', text }] },
+      }
+      return { ...decision, messages: [...decision.messages, message] }
+    } catch {
+      return decision
+    }
+  }
+  const register = () => ctx.on('agent/pre-step', listener, { prepend: true })
+  if (typeof ctx.effect === 'function') ctx.effect(register)
+  else register()
+}
+
+/**
  * Register the dispatch tools and the 模型号池 routes.
  * @param ctx - the plugin's Cordis context.
  * @param config - the plugin config row, which holds the persisted 模型号池.
@@ -1740,6 +1815,7 @@ export async function apply(ctx, config = {}) {
   ctx.effect(() => ctx.tools.register(uiStatusTool(state), 'dsh-dispatch dispatch_ui_status tool'))
   ctx.effect(() => ctx.tools.register(openUiTool(), 'dsh-dispatch dispatch_open_ui tool'))
   ctx.effect(() => ctx.tools.register(permissionsTool(ctx), 'dsh-dispatch dispatch_permissions tool'))
+  installRoleRoster(ctx)
 }
 
 /** The permissions tool: which tools each preset resolves to in this Session. */

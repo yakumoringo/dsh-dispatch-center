@@ -7,6 +7,7 @@ import path from 'node:path'
 
 import { normalizePool, splitStationKey, stationKey } from './pool.js'
 import { sanitizeCliConfig } from './lib/cli-transport.js'
+import { sanitizeRoles } from './lib/roles.js'
 
 /** Absolute path of the state file, inside the DSH home directory. */
 export function storePath() {
@@ -26,6 +27,8 @@ export function defaults() {
     // "decide from the host's provider descriptors", which is the default.
     routePolicy: {},
     toolAllow: [], // 空数组 = 不限制
+    // 默认角色分配：名称、职责、简短提示词、站点+模型；见 lib/roles.js。
+    roles: [],
     // Optional CLI transport: disabled by default; only providers listed under
     // providers use `dsh --profile headless --json` instead of ctx.llm.stream.
     cli: { enabled: false, command: 'dsh', profile: 'headless', providers: {} },
@@ -224,6 +227,7 @@ function withDefaults(raw) {
     throttle: sanitizeThrottle(raw.throttle),
     routePolicy: sanitizeRoutePolicy(raw.routePolicy),
     toolAllow: sanitizeToolAllow(raw.toolAllow),
+    roles: sanitizeRoles(raw.roles),
     cli: sanitizeCliConfig(raw.cli),
   }
 }
@@ -316,6 +320,7 @@ function nextState(current, patch) {
     throttle: sanitizeThrottle(patch?.throttle === undefined ? current.throttle : patch.throttle),
     routePolicy: sanitizeRoutePolicy(patch?.routePolicy === undefined ? current.routePolicy : patch.routePolicy),
     toolAllow: sanitizeToolAllow(patch?.toolAllow === undefined ? current.toolAllow : patch.toolAllow),
+    roles: sanitizeRoles(patch?.roles === undefined ? current.roles : patch.roles),
     cli,
   }
 }

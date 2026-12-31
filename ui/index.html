@@ -299,7 +299,7 @@
   /* ── 版心 ───────────────────────────────────────────────── */
   main { padding: var(--s4) var(--s5) 104px; max-width: 1120px; margin: 0 auto; }
   section[hidden] { display: none; }
-  #panel-pool, #panel-settings { max-width: 880px; }
+  #panel-pool, #panel-settings, #panel-roles { max-width: 880px; }
 
   /* ── 工具条卡片 ─────────────────────────────────────────── */
   .toolbar-card {
@@ -1581,6 +1581,7 @@
   <button id="tab-models" role="tab" aria-controls="panel-models" aria-selected="false">模型 <span class="nav-count" id="tab-count-models">—</span></button>
   <button id="tab-settings" role="tab" aria-controls="panel-settings" aria-selected="false">设置</button>
   <button id="tab-tools" role="tab" aria-controls="panel-tools" aria-selected="false">工具库 <span class="nav-count" id="tab-count-tools">—</span></button>
+  <button id="tab-roles" role="tab" aria-controls="panel-roles" aria-selected="false">角色 <span class="nav-count" id="tab-count-roles">0</span></button>
 </nav>
 
 <main>
@@ -1863,6 +1864,32 @@
       <div id="tool-list" class="tool-list"></div>
     </div>
   </section>
+
+  <section id="panel-roles" role="tabpanel" aria-label="默认角色分配" hidden>
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">DEFAULT ROLES</span>
+        <h2>默认角色分配</h2>
+        <p>角色表随插件注入每个会话的上下文；用户说「派发模型…」时按角色自动挑站点与模型</p>
+      </div>
+      <div class="page-head-note"><span class="live-dot"></span>保存后下一轮立即生效</div>
+    </div>
+    <div class="toolbar-card">
+      <div class="toolbar-row toolbar-row-search">
+        <div class="toolbar-actions" style="justify-content:flex-start">
+          <span class="chip" id="role-state">0 个角色</span>
+        </div>
+        <div class="toolbar-actions">
+          <button id="role-add" class="primary">添加角色</button>
+        </div>
+      </div>
+      <div class="toolbar-meta">
+        <span class="toolbar-tip">名称、站点、模型必填；职责与提示词可留空</span>
+        <span class="toolbar-tip text-warn">站点与模型只从号池已有条目里选</span>
+      </div>
+    </div>
+    <div id="role-list"></div>
+  </section>
 </main>
 
 <div class="savebar">
@@ -2010,6 +2037,9 @@ const state = {
   pricing: {},
   speed: {},
   routePolicy: {},
+  roles: [],
+  savedRoles: [],
+  roleEditing: null,
   speedTesting: {},
   speedAllRunning: false,
   groupEls: [],
@@ -2435,6 +2465,7 @@ function updateOverview() {
   const progress = $('stat-pool-progress')
   if (progress) progress.setAttribute('aria-valuenow', String(percent))
   setText('tab-count-pool', String(total))
+  setText('tab-count-roles', String((state.roles ?? []).length))
 
   let routes = []
   try {
@@ -2520,6 +2551,8 @@ function refreshChrome() {
     const routes = state.models?.routes?.length ?? 0
     const models = (state.models?.routes ?? []).reduce((sum, route) => sum + route.models.length, 0)
     $('hint').textContent = state.modelsError ? '模型页读取失败' : state.models ? `设置 → 模型 · ${routes} 个站点 · ${models} 个模型` : '模型页加载中…'
+  } else if (state.tab === 'roles') {
+    $('hint').textContent = state.dirty ? '有未保存的改动' : `${state.roles.length} 个默认角色`
   } else {
     $('hint').textContent = state.dirty ? '有未保存的改动' : `${state.pool.length} 条号池条目`
   }
@@ -3028,6 +3061,220 @@ function buildNoteEditor(model) {
   return box
 }
 
+/** True when the role table differs from what the server last sent. */
+function rolesUnsaved() {
+  return JSON.stringify(state.roles) !== JSON.stringify(state.savedRoles)
+}
+
+function rolePairKey(provider, model) {
+  return JSON.stringify([provider, model])
+}
+
+/** Options for the station+model select: every pool pair, disabled ones marked. */
+function rolePairOptions(selected) {
+  const options = []
+  const seen = new Set()
+  for (const entry of state.pool) {
+    if (!entry || typeof entry.provider !== 'string' || typeof entry.model !== 'string') continue
+    const key = rolePairKey(entry.provider, entry.model)
+    if (seen.has(key)) continue
+    seen.add(key)
+    options.push({
+      key,
+      label: entry.enabled === false
+        ? `${entry.provider} / ${entry.model}（已停用）`
+        : `${entry.provider} / ${entry.model}`,
+    })
+  }
+  if (selected && selected.provider && selected.model) {
+    const key = rolePairKey(selected.provider, selected.model)
+    if (!seen.has(key)) options.unshift({ key, label: `${selected.provider} / ${selected.model}（不在号池）` })
+  }
+  return options
+}
+
+function buildRoleRow(role, index) {
+  const box = document.createElement('article')
+  box.className = 'group'
+
+  const head = document.createElement('div')
+  head.className = 'group-head'
+  const name = document.createElement('strong')
+  name.textContent = role.name
+  name.title = role.name
+  const pair = document.createElement('span')
+  pair.className = 'sub'
+  pair.textContent = `${role.provider}/${role.model}`
+  pair.title = pair.textContent
+  const grow = document.createElement('span')
+  grow.className = 'grow'
+  const actions = document.createElement('div')
+  actions.className = 'group-actions'
+
+  const edit = document.createElement('button')
+  edit.className = 'ghost btn-small'
+  edit.type = 'button'
+  edit.textContent = '编辑'
+  edit.addEventListener('click', () => {
+    state.roleEditing = {
+      index,
+      name: role.name,
+      duty: role.duty ?? '',
+      prompt: role.prompt ?? '',
+      provider: role.provider,
+      model: role.model,
+    }
+    renderRoles()
+  })
+
+  const remove = document.createElement('button')
+  remove.className = 'ghost btn-small'
+  remove.type = 'button'
+  remove.textContent = '删除'
+  remove.addEventListener('click', () => {
+    if (!confirm(`删除角色「${role.name}」？`)) return
+    state.roles.splice(index, 1)
+    if (state.roleEditing !== null && state.roleEditing.index === index) state.roleEditing = null
+    markDirty()
+    renderRoles()
+  })
+
+  actions.append(edit, remove)
+  head.append(name, pair, grow, actions)
+  box.appendChild(head)
+
+  for (const [label, text] of [['职责', role.duty], ['提示词', role.prompt]]) {
+    if (typeof text !== 'string' || text.trim() === '') continue
+    const line = document.createElement('div')
+    line.className = 'group-note'
+    line.textContent = `${label}：${text}`
+    box.appendChild(line)
+  }
+  return box
+}
+
+function buildRoleEditor() {
+  const draft = state.roleEditing
+  const box = document.createElement('div')
+  box.className = 'note-editor'
+
+  const nameLabel = document.createElement('label')
+  nameLabel.className = 'field-mini'
+  const nameTitle = document.createElement('span')
+  nameTitle.textContent = '角色名称（必填，最多 40 字）'
+  const nameInput = document.createElement('input')
+  nameInput.type = 'text'
+  nameInput.maxLength = 40
+  nameInput.value = draft.name
+  nameInput.placeholder = '例：代码审查'
+  nameInput.addEventListener('input', () => { draft.name = nameInput.value })
+  nameLabel.append(nameTitle, nameInput)
+
+  const pairLabel = document.createElement('label')
+  pairLabel.className = 'field-mini'
+  const pairTitle = document.createElement('span')
+  pairTitle.textContent = '站点 + 模型（必填，来自号池）'
+  const pairSelect = document.createElement('select')
+  const blank = document.createElement('option')
+  blank.value = ''
+  blank.textContent = '选择号池里的站点与模型…'
+  pairSelect.appendChild(blank)
+  const selectedKey = draft.provider !== '' && draft.model !== '' ? rolePairKey(draft.provider, draft.model) : ''
+  for (const option of rolePairOptions(selectedKey === '' ? null : draft)) {
+    const el = document.createElement('option')
+    el.value = option.key
+    el.textContent = option.label
+    if (option.key === selectedKey) el.selected = true
+    pairSelect.appendChild(el)
+  }
+  pairSelect.addEventListener('change', () => {
+    if (pairSelect.value === '') { draft.provider = ''; draft.model = ''; return }
+    const pair = JSON.parse(pairSelect.value)
+    draft.provider = pair[0]
+    draft.model = pair[1]
+  })
+  pairLabel.append(pairTitle, pairSelect)
+
+  const dutyLabel = document.createElement('label')
+  dutyLabel.className = 'field-mini'
+  const dutyTitle = document.createElement('span')
+  dutyTitle.textContent = '角色职责（可留空，最多 500 字）'
+  const dutyInput = document.createElement('textarea')
+  dutyInput.maxLength = 500
+  dutyInput.rows = 2
+  dutyInput.style.width = '100%'
+  dutyInput.value = draft.duty
+  dutyInput.placeholder = '例：审查改动，找逻辑错误和回归风险。'
+  dutyInput.addEventListener('input', () => { draft.duty = dutyInput.value })
+  dutyLabel.append(dutyTitle, dutyInput)
+
+  const promptLabel = document.createElement('label')
+  promptLabel.className = 'field-mini'
+  const promptTitle = document.createElement('span')
+  promptTitle.textContent = '角色简短提示词（可留空，最多 2000 字）'
+  const promptInput = document.createElement('textarea')
+  promptInput.maxLength = 2000
+  promptInput.rows = 3
+  promptInput.style.width = '100%'
+  promptInput.value = draft.prompt
+  promptInput.placeholder = '例：先读改动再下结论；只列可复现的问题，每条带文件与行号。'
+  promptInput.addEventListener('input', () => { draft.prompt = promptInput.value })
+  promptLabel.append(promptTitle, promptInput)
+
+  const actions = document.createElement('div')
+  actions.className = 'note-actions'
+  const ok = document.createElement('button')
+  ok.className = 'primary btn-small'
+  ok.type = 'button'
+  ok.textContent = draft.index === null ? '添加' : '更新'
+  ok.addEventListener('click', () => {
+    const name = draft.name.trim()
+    if (name === '') { toast('角色名称不能为空', true); return }
+    if (draft.provider === '' || draft.model === '') { toast('请选择站点与模型', true); return }
+    const role = {
+      name,
+      duty: draft.duty.trim(),
+      prompt: draft.prompt.trim(),
+      provider: draft.provider,
+      model: draft.model,
+    }
+    if (draft.index === null) state.roles.push(role)
+    else state.roles[draft.index] = role
+    state.roleEditing = null
+    markDirty()
+    renderRoles()
+  })
+  const cancel = document.createElement('button')
+  cancel.className = 'ghost btn-small'
+  cancel.type = 'button'
+  cancel.textContent = '取消'
+  cancel.addEventListener('click', () => { state.roleEditing = null; renderRoles() })
+  const hint = document.createElement('span')
+  hint.className = 'note-hint'
+  hint.textContent = '确定只改页面草稿；点底部「保存」才写入 store'
+  actions.append(ok, cancel, hint)
+
+  box.append(nameLabel, pairLabel, dutyLabel, promptLabel, actions)
+  return box
+}
+
+function renderRoles() {
+  const host = $('role-list')
+  if (!host) return
+  host.innerHTML = ''
+  const roles = Array.isArray(state.roles) ? state.roles : []
+  setText('role-state', `${roles.length} 个角色`)
+  updateOverview()
+  if (state.roleEditing !== null) host.appendChild(buildRoleEditor())
+  if (roles.length === 0 && state.roleEditing === null) {
+    const empty = document.createElement('div')
+    empty.className = 'group empty'
+    empty.textContent = '还没有默认角色。点「添加角色」新建一个；角色表会随插件注入每个会话，用户说「派发模型…」时按角色自动分配。'
+    host.appendChild(empty)
+    return
+  }
+  roles.forEach((role, index) => host.appendChild(buildRoleRow(role, index)))
+}
 function renderAddOptions() {
   const modelSelect = $('add-model')
   const providerSelect = $('add-provider')
@@ -3180,10 +3427,12 @@ function switchTab(tab) {
   $('tab-models').setAttribute('aria-selected', String(tab === 'models'))
   $('tab-settings').setAttribute('aria-selected', String(tab === 'settings'))
   $('tab-tools').setAttribute('aria-selected', String(tab === 'tools'))
+  $('tab-roles').setAttribute('aria-selected', String(tab === 'roles'))
   $('panel-pool').hidden = tab !== 'pool'
   $('panel-models').hidden = tab !== 'models'
   $('panel-settings').hidden = tab !== 'settings'
   $('panel-tools').hidden = tab !== 'tools'
+  $('panel-roles').hidden = tab !== 'roles'
   if (tab === 'models') void loadModels()
   if (tab === 'settings') {
     // Re-entering settings re-renders every input from state; keep unsaved drafts.
@@ -3209,6 +3458,7 @@ function switchTab(tab) {
     }
   }
   if (tab === 'tools') loadTools()
+  if (tab === 'roles') renderRoles()
   refreshChrome()
 }
 
@@ -3745,7 +3995,7 @@ async function setModelEnabled(route, model, enabled) {
       }
       state.pool = data.pool
       state.savedPool = JSON.parse(JSON.stringify(state.pool))
-      state.dirty = settingsUnsaved()
+      state.dirty = settingsUnsaved() || rolesUnsaved()
       const reloaded = await loadModels()
       renderPool()
       const message = enabled ? '已加入号池并启用' : '已停用'
@@ -3773,12 +4023,16 @@ async function load() {
     state.pricing = data.pricing ?? {}
     state.speed = data.speed ?? {}
     state.routePolicy = data.routePolicy ?? {}
+    state.roles = Array.isArray(data.roles) ? data.roles.map((role) => ({ ...role })) : []
+    state.savedRoles = JSON.parse(JSON.stringify(state.roles))
+    state.roleEditing = null
     state.dirty = false
     state.editing = null
     state.noteEditing = null
     state.noteDraft = null
     renderPool()
     renderSettings()
+    renderRoles()
     refreshChrome()
   } catch (error) {
     toast(`读取状态失败：${error.message}`, true)
@@ -3831,12 +4085,24 @@ async function save() {
       renderCliMeta()
       // Baselines are updated first; dirty then reflects edits made while the
       // request was in flight, and must not hide unsaved pool edits either.
-      state.dirty = JSON.stringify(state.pool) !== JSON.stringify(state.savedPool) || settingsUnsaved()
+      state.dirty = JSON.stringify(state.pool) !== JSON.stringify(state.savedPool) || settingsUnsaved() || rolesUnsaved()
       const summary = `${catalogRoutes().length} 条路由 · ${catalogRoutes().reduce((set, r) => { for (const m of r.models) set.add(m.id); return set }, new Set()).size} 个模型 · ${throttleLabel()}`
       $('catalog-state').textContent = summary
       $('catalog-state').title = summary
       refreshChrome()
       toast(data.restartRequired ? '设置已保存；端口改动在 DSH 重启后生效' : '设置已保存')
+      return
+    }
+    if (state.tab === 'roles') {
+      const data = await api('/api/roles', { method: 'PUT', body: JSON.stringify({ roles: state.roles }) })
+      state.roles = Array.isArray(data.roles) ? data.roles.map((role) => ({ ...role })) : []
+      state.savedRoles = JSON.parse(JSON.stringify(state.roles))
+      state.roleEditing = null
+      // Saving the role table must not hide unsaved edits made in another tab.
+      state.dirty = JSON.stringify(state.pool) !== JSON.stringify(state.savedPool) || settingsUnsaved()
+      renderRoles()
+      refreshChrome()
+      toast('角色表已保存')
       return
     }
     const data = await queuePoolWrite(async () => {
@@ -3857,7 +4123,7 @@ async function save() {
     state.pool = data.pool
     state.savedPool = JSON.parse(JSON.stringify(state.pool))
     // Saving the pool must not hide unsaved settings edits made in another tab.
-    state.dirty = settingsUnsaved()
+    state.dirty = settingsUnsaved() || rolesUnsaved()
     renderPool()
     renderAddOptions()
     refreshChrome()
@@ -3874,11 +4140,13 @@ $('tab-pool').addEventListener('click', () => selectTab('pool'))
 $('tab-models').addEventListener('click', () => selectTab('models'))
 $('tab-settings').addEventListener('click', () => selectTab('settings'))
 $('tab-tools').addEventListener('click', () => selectTab('tools'))
+$('tab-roles').addEventListener('click', () => selectTab('roles'))
 const tabOrder = [
   { id: 'tab-pool', name: 'pool' },
   { id: 'tab-models', name: 'models' },
   { id: 'tab-settings', name: 'settings' },
   { id: 'tab-tools', name: 'tools' },
+  { id: 'tab-roles', name: 'roles' },
 ]
 for (const [index, tab] of tabOrder.entries()) {
   $(tab.id).addEventListener('keydown', (event) => {
@@ -3897,7 +4165,7 @@ for (const [index, tab] of tabOrder.entries()) {
 for (const button of document.querySelectorAll('[data-jump-tab]')) {
   button.addEventListener('click', () => {
     const targetTab = button.dataset.jumpTab
-    if (targetTab !== 'pool' && targetTab !== 'models' && targetTab !== 'settings' && targetTab !== 'tools') return
+    if (targetTab !== 'pool' && targetTab !== 'models' && targetTab !== 'settings' && targetTab !== 'tools' && targetTab !== 'roles') return
     selectTab(targetTab)
     const targetId = button.dataset.jumpTarget
     if (!targetId) return
@@ -3935,6 +4203,10 @@ window.addEventListener('beforeunload', (event) => {
 })
 $('save').addEventListener('click', save)
 $('add').addEventListener('click', addSelection)
+$('role-add').addEventListener('click', () => {
+  state.roleEditing = { index: null, name: '', duty: '', prompt: '', provider: '', model: '' }
+  renderRoles()
+})
 $('pull').addEventListener('click', pullFromSettings)
 $('speed-all').addEventListener('click', () => { void runAllSpeed() })
 $('pool-sort').addEventListener('click', () => {
@@ -3942,6 +4214,15 @@ $('pool-sort').addEventListener('click', () => {
   renderPool()
 })
 $('revert').addEventListener('click', () => {
+  if (state.tab === 'roles') {
+    state.roles = JSON.parse(JSON.stringify(state.savedRoles))
+    state.roleEditing = null
+    // Reverting the role table must not clear unsaved edits made in another tab.
+    state.dirty = JSON.stringify(state.pool) !== JSON.stringify(state.savedPool) || settingsUnsaved()
+    renderRoles()
+    refreshChrome()
+    return
+  }
   if (state.tab === 'settings') {
     const allow = Array.isArray(state.savedToolAllow) ? state.savedToolAllow.slice() : []
     state.toolAllow = allow
@@ -3949,12 +4230,12 @@ $('revert').addEventListener('click', () => {
     renderToolAllowMeta(allow)
     renderSettings()
     // Settings revert must not clear unsaved pool edits made in another tab.
-    state.dirty = JSON.stringify(state.pool) !== JSON.stringify(state.savedPool)
+    state.dirty = JSON.stringify(state.pool) !== JSON.stringify(state.savedPool) || rolesUnsaved()
     refreshChrome()
     return
   }
   state.pool = JSON.parse(JSON.stringify(state.savedPool))
-  state.dirty = settingsUnsaved()
+  state.dirty = settingsUnsaved() || rolesUnsaved()
   state.editing = null
   state.noteEditing = null
   state.noteDraft = null
@@ -3973,7 +4254,7 @@ refreshChrome()
 load()
 {
   const initial = location.hash.slice(1)
-  if (initial === 'settings' || initial === 'tools' || initial === 'models' || initial === 'pool') switchTab(initial)
+  if (initial === 'settings' || initial === 'tools' || initial === 'models' || initial === 'pool' || initial === 'roles') switchTab(initial)
 }
 </script>
 </body>
