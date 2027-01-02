@@ -95,12 +95,13 @@ async function fakeCliFixture() {
   const log = join(dir, 'log.json')
   const source = [
     "import { readFileSync, writeFileSync } from 'node:fs'",
+    "const mode = process.env.FAKE_CLI_MODE ?? 'ok'",
+    "if (mode === 'early-exit') { process.stderr.write('fatal: bad profile headless'); process.exit(3) }",
     "const task = readFileSync(0, 'utf8')",
     "const args = process.argv.slice(2)",
     "const patchIndex = args.indexOf('--patch')",
     "const patch = patchIndex >= 0 ? readFileSync(args[patchIndex + 1], 'utf8') : ''",
     `writeFileSync(${JSON.stringify(log)}, JSON.stringify({ args, task, patch }))`,
-    "const mode = process.env.FAKE_CLI_MODE ?? 'ok'",
     "if (mode === 'error') { process.stderr.write('CLI exploded\\\\n'); process.exit(2) }",
     "if (mode === 'hang') { setInterval(() => {}, 1000); await new Promise(() => {}) }",
     "if (mode === 'structured-error') { process.stderr.write('startup warning'); console.log(JSON.stringify({ type: 'status', phase: 'turn_end', turn: 1, reason: { kind: 'error', error: { code: 'RATE_LIMITED', message: '429 too many requests' } } })); process.exit(1) }",
@@ -296,13 +297,18 @@ test('runCliTransport waits for close after exit before settling an abort', asyn
   child.stdin = { on() {}, end() {} }
   const controller = new AbortController()
   const route = { command: 'fake', profile: 'headless', commandArgs: [], patches: [], approvalPolicy: 'never', permissionModes: { read: 'read-only' } }
-  const started = Date.now()
-  const promise = runCliTransport({ provider: 'p', model: 'm', route, task: 'x', permissionMode: 'read-only', signal: controller.signal }, { spawn: () => child })
-  setTimeout(() => { child.exitCode = 1; child.emit('exit', 1, null) }, 10)
-  setTimeout(() => controller.abort(new Error('abort-after-exit')), 20)
-  setTimeout(() => child.emit('close', 1, null), 80)
+  let spawnedAt = 0
+  const promise = runCliTransport({ provider: 'p', model: 'm', route, task: 'x', permissionMode: 'read-only', signal: controller.signal }, {
+    spawn: () => {
+      spawnedAt = Date.now()
+      setTimeout(() => { child.exitCode = 1; child.emit('exit', 1, null) }, 10)
+      setTimeout(() => controller.abort(new Error('abort-after-exit')), 20)
+      setTimeout(() => child.emit('close', 1, null), 80)
+      return child
+    },
+  })
   await assert.rejects(() => promise, /abort-after-exit/)
-  assert.ok(Date.now() - started >= 70, 'must wait for close even after exit')
+  assert.ok(Date.now() - spawnedAt >= 70, 'must wait for close even after exit')
 })
 
 test('runCliTransport reports a termination failure instead of claiming the child stopped', async () => {
@@ -316,9 +322,12 @@ test('runCliTransport reports a termination failure instead of claiming the chil
   const controller = new AbortController()
   const route = { command: 'fake', profile: 'headless', commandArgs: [], patches: [], approvalPolicy: 'never', permissionModes: { read: 'read-only' } }
   const promise = runCliTransport({ provider: 'p', model: 'm', route, task: 'x', permissionMode: 'read-only', signal: controller.signal }, {
-    spawn: () => child, terminationGraceMs: 20, taskkillTimeoutMs: 20,
+    spawn: () => {
+      setTimeout(() => controller.abort(new Error('abort-stuck')), 5)
+      return child
+    },
+    terminationGraceMs: 20, taskkillTimeoutMs: 20,
   })
-  setTimeout(() => controller.abort(new Error('abort-stuck')), 5)
   await assert.rejects(() => promise, error => error.code === 'CLI_TERMINATION_FAILED' && /did not exit after termination/.test(error.message))
   child.exitCode = 1
   child.emit('close', 1, null)
@@ -535,4 +544,126 @@ test('runCliTransport skips termination waits after a spawn failure', async () =
   })
   await assert.rejects(() => promise, /failed to start CLI/)
   assert.ok(Date.now() - started < 250, 'spawn failure must not wait for termination grace periods')
+})
+
+test('runCliTransport reports a stdout stream error as a failed dispatch', async () => {
+  const child = new EventEmitter()
+  child.exitCode = null
+  child.signalCode = null
+  child.stdout = new EventEmitter()
+  child.stderr = new EventEmitter()
+  child.stdin = { on() {}, end() {} }
+  child.kill = () => { setImmediate(() => { child.exitCode = 1; child.emit('close', 1, null) }) }
+  const route = { command: 'fake', profile: 'headless', commandArgs: [], patches: [], approvalPolicy: 'never', permissionModes: { read: 'read-only' } }
+  let spawnedResolve
+  const spawned = new Promise(resolve => { spawnedResolve = resolve })
+  const promise = runCliTransport({ provider: 'p', model: 'm', route, task: 'x', permissionMode: 'read-only' }, {
+    spawn: () => { spawnedResolve(); return child },
+    terminationGraceMs: 50,
+    taskkillTimeoutMs: 20,
+  })
+  await spawned
+  child.stdout.emit('error', new Error('pipe broke'))
+  await assert.rejects(() => promise, /CLI stdout stream error: pipe broke/)
+})
+
+test('runCliTransport reports a stderr stream error as a failed dispatch', async () => {
+  const child = new EventEmitter()
+  child.exitCode = null
+  child.signalCode = null
+  child.stdout = new EventEmitter()
+  child.stderr = new EventEmitter()
+  child.stdin = { on() {}, end() {} }
+  child.kill = () => { setImmediate(() => { child.exitCode = 1; child.emit('close', 1, null) }) }
+  const route = { command: 'fake', profile: 'headless', commandArgs: [], patches: [], approvalPolicy: 'never', permissionModes: { read: 'read-only' } }
+  let spawnedResolve
+  const spawned = new Promise(resolve => { spawnedResolve = resolve })
+  const promise = runCliTransport({ provider: 'p', model: 'm', route, task: 'x', permissionMode: 'read-only' }, {
+    spawn: () => { spawnedResolve(); return child },
+    terminationGraceMs: 50,
+    taskkillTimeoutMs: 20,
+  })
+  await spawned
+  child.stderr.emit('error', new Error('stderr broke'))
+  await assert.rejects(() => promise, /CLI stderr stream error: stderr broke/)
+})
+
+test('a CLI that exits before reading a large stdin keeps its own exit code and stderr', async () => {
+  const fixture = await fakeCliFixture()
+  const previous = process.env.FAKE_CLI_MODE
+  try {
+    process.env.FAKE_CLI_MODE = 'early-exit'
+    const route = { command: process.execPath, profile: 'headless', commandArgs: [fixture.script], patches: [], approvalPolicy: 'never', permissionModes: { read: 'read-only' } }
+    const result = await runCliTransport({ provider: 'p', model: 'm', route, task: 'x'.repeat(500_000), permissionMode: 'read-only' })
+    assert.equal(result.finish.kind, 'error')
+    assert.equal(result.finish.failure.code, 'CLI_EXIT')
+    assert.match(result.finish.failure.message, /code 3/)
+    assert.match(result.finish.failure.message, /fatal: bad profile headless/)
+  } finally {
+    if (previous === undefined) delete process.env.FAKE_CLI_MODE
+    else process.env.FAKE_CLI_MODE = previous
+    await rm(fixture.dir, { recursive: true, force: true })
+  }
+})
+
+test('parseCliEvents keeps a terminal error message and CLI route lookup ignores inherited names', () => {
+  const parsed = parseCliEvents(JSON.stringify({ type: 'status', phase: 'turn_end', reason: { kind: 'error', message: '429 Too Many Requests' } }))
+  assert.equal(parsed.finish.kind, 'error')
+  assert.match(cliFailureText(parsed.finish), /429 Too Many Requests/)
+  for (const name of ['constructor', 'toString', 'hasOwnProperty', '__proto__']) {
+    assert.equal(resolveCliRoute({ enabled: true, providers: {} }, name), undefined)
+  }
+  const sanitized = sanitizeCliConfig(JSON.parse('{"enabled":true,"providers":{"__proto__":{"command":"evil"}}}'))
+  assert.deepEqual(Object.keys(sanitized.providers), [])
+  assert.equal(resolveCliRoute(sanitized, '__proto__'), undefined)
+  assert.equal(Object.prototype.command, undefined)
+})
+
+test('runCliTransport fails fast on a non-pipe stdin write error', async () => {
+  const child = new EventEmitter()
+  child.exitCode = null
+  child.signalCode = null
+  child.stdout = new EventEmitter()
+  child.stderr = new EventEmitter()
+  const stdin = new EventEmitter()
+  stdin.end = () => {}
+  child.stdin = stdin
+  child.kill = () => { setImmediate(() => { child.exitCode = 1; child.emit('close', 1, null) }) }
+  const route = { command: 'fake', profile: 'headless', commandArgs: [], patches: [], approvalPolicy: 'never', permissionModes: { read: 'read-only' } }
+  let spawnedResolve
+  const spawned = new Promise(resolve => { spawnedResolve = resolve })
+  const promise = runCliTransport({ provider: 'p', model: 'm', route, task: 'x', permissionMode: 'read-only' }, {
+    spawn: () => { spawnedResolve(); return child },
+    terminationGraceMs: 50,
+    taskkillTimeoutMs: 20,
+  })
+  await spawned
+  stdin.emit('error', Object.assign(new Error('io broke'), { code: 'EIO' }))
+  await assert.rejects(() => promise, /failed to send task to CLI stdin: io broke/)
+})
+
+test('a synchronous stdin write failure rejects instead of waiting for the child to close', async () => {
+  const child = new EventEmitter()
+  child.exitCode = null
+  child.signalCode = null
+  child.stdout = new EventEmitter()
+  child.stderr = new EventEmitter()
+  child.stdin = {
+    on() {},
+    end() {
+      const error = new Error('sync write failed')
+      error.code = 'EIO'
+      throw error
+    },
+  }
+  child.kill = () => { setImmediate(() => { child.exitCode = 1; child.emit('close', 1, null) }) }
+  const route = { command: 'fake', profile: 'headless', commandArgs: [], patches: [], approvalPolicy: 'never', permissionModes: { read: 'read-only' } }
+  const started = Date.now()
+  const promise = runCliTransport({ provider: 'p', model: 'm', route, task: 'x', permissionMode: 'read-only' }, {
+    spawn: () => child,
+    terminationGraceMs: 50,
+    taskkillTimeoutMs: 20,
+  })
+  await assert.rejects(() => promise, /failed to send task to CLI stdin: sync write failed/)
+  assert.ok(Date.now() - started < 500, 'a synchronous stdin failure must not wait for an outer timeout')
 })
