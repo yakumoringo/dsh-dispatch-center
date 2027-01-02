@@ -186,3 +186,42 @@ test('settings API sanitizes, persists, reports and clears the allowlist', async
     }
   })
 })
+
+test('config seeds an empty store with the legacy pool and dispatch works immediately', async () => {
+  await withStore(async () => {
+    const tools = new Map()
+    const cleanups = []
+    const requests = []
+    const host = {
+      effect(setup) { const cleanup = setup(); if (typeof cleanup === 'function') cleanups.push(cleanup) },
+      tools: { schemas: () => schemas, register: tool => { tools.set(tool.name, tool) } },
+      llm: {
+        listProviders: () => [{ id: 'legacy', name: 'Legacy' }],
+        async *stream(request) {
+          requests.push(request)
+          yield { type: 'text-delta', text: 'ok' }
+          yield { type: 'finish', reason: { kind: 'ok' } }
+        },
+      },
+    }
+    try {
+      await apply(host, { ui: false, pool: [{ provider: 'legacy', model: 'm1', enabled: true }] })
+      const status = await tools.get('dispatch_ui_status').execute({}, {})
+      assert.deepEqual(status.pool, [{ provider: 'legacy', model: 'm1', enabled: true }])
+      const result = await tools.get('dispatch_model').execute(
+        { provider: 'legacy', model: 'm1', prompt: 'hi' },
+        { signal: new AbortController().signal, agent: { id: 'agent-test' } },
+      )
+      assert.equal(result.reply, 'ok')
+      assert.equal(requests.length, 1)
+    } finally {
+      for (const cleanup of cleanups) cleanup()
+    }
+  })
+})
+
+test('an inherited object name used as a tools preset fails as an unknown preset, not a TypeError', () => {
+  for (const spec of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'bogus']) {
+    assert.throws(() => select(spec, []), /unknown tools preset/)
+  }
+})

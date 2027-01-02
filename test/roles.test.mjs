@@ -57,6 +57,8 @@ test('validateRoles rejects missing fields, over-long text and duplicate names',
     [[{ name: 'a', provider: 'p', model: 'm', duty: 'x'.repeat(501) }], /duty must be at most 500/],
     [[{ name: 'a', provider: 'p', model: 'm', prompt: 5 }], /prompt must be a string/],
     [[{ name: 'a', provider: ' ', model: 'm' }], /provider must be a non-empty string/],
+    [[{ name: 'a', provider: 'p'.repeat(201), model: 'm' }], /provider must be at most 200/],
+    [[{ name: 'a', provider: 'p', model: 'm'.repeat(201) }], /model must be at most 200/],
     [[{ name: 'a', provider: 'p' }], /model must be a non-empty string/],
     [[{ name: 'a', provider: 'p', model: 'm' }, { name: 'a', provider: 'q', model: 'n' }], /duplicate role name "a"/],
   ]
@@ -68,6 +70,10 @@ test('validateRoles rejects missing fields, over-long text and duplicate names',
   const good = validateRoles([{ name: ' a ', duty: undefined, provider: ' p ', model: ' m ' }])
   assert.equal(good.ok, true)
   assert.deepEqual(good.roles, [{ name: 'a', duty: '', prompt: '', provider: 'p', model: 'm' }])
+  const boundary = validateRoles([{ name: 'a', provider: 'p'.repeat(200), model: 'm'.repeat(200) }])
+  assert.equal(boundary.ok, true, '200-character bindings are kept intact')
+  assert.equal(boundary.roles[0].provider.length, 200)
+  assert.equal(boundary.roles[0].model.length, 200)
 })
 
 test('store round-trips roles and an old store without the field reads as []', async () => {
@@ -132,8 +138,23 @@ test('renderRoleRoster is empty for no roles, carries the prompt, and truncates 
   assert.match(text, /提示词: 先读改动再下结论/)
   const many = Array.from({ length: 20 }, (_, i) => ({ ...role, name: 'r' + i, prompt: 'p'.repeat(900) }))
   const truncated = renderRoleRoster(many)
-  assert.ok(truncated.length <= ROLE_LIMITS.roster + 40)
+  assert.ok(truncated.length <= ROLE_LIMITS.roster)
   assert.match(truncated, /已截断 \d+ 个角色/)
+})
+
+test('renderRoleRoster never exceeds its character budget, including the truncation notice', () => {
+  const full = Array.from({ length: 50 }, (_, i) => ({
+    name: 'r' + i,
+    duty: 'd'.repeat(500),
+    prompt: 'p'.repeat(2000),
+    provider: 'p',
+    model: 'm',
+  }))
+  const text = renderRoleRoster(full)
+  assert.ok(text.length <= ROLE_LIMITS.roster, `roster length ${text.length} exceeds ${ROLE_LIMITS.roster}`)
+  assert.match(text, /^<default-roles>/)
+  assert.match(text, /<\/default-roles>$/)
+  assert.match(text, /已截断 \d+ 个角色/)
 })
 
 test('roleTaskPrefix and applyRoleToMessages prepend duty and prompt to the first user turn only', () => {
@@ -202,6 +223,27 @@ test('dispatch_model with a role uses its provider/model and prepends its duty a
     assert.equal(requests.length, 2)
     await assert.rejects(tool.execute({ role: '代码审查', model: 'other', prompt: 'hi' }, exec()), /conflicting explicit model/)
     await assert.rejects(tool.execute({ role: '代码审查', provider: 'p9', model: 'm1', prompt: 'hi' }, exec()), /conflicting explicit provider/)
+    // Padded copies of the role's own pair are normalized rather than sent raw.
+    await tool.execute({ role: '代码审查', provider: ' p1 ', model: ' m1 ', prompt: 'hi' }, exec())
+    assert.equal(requests.length, 3)
+    // A role dispatch with no user turn would silently lose its duty and prompt.
+    await assert.rejects(
+      tool.execute({ role: '代码审查', messages: [{ role: 'assistant', content: 'hello' }] }, exec()),
+      /needs at least one user turn/,
+    )
+    assert.equal(requests.length, 3)
+  })
+})
+
+test('dispatch_model trims explicit provider and model ids before matching the pool', async () => {
+  await withStore(async () => {
+    const { ctx, requests } = fakeCtx()
+    const state = createPoolState([{ provider: 'p1', model: 'm1' }])
+    const tool = dispatchModelTool(ctx, state, fakeThrottle())
+    const value = await tool.execute({ provider: ' p1 ', model: ' m1 ', prompt: 'hi' }, exec())
+    assert.equal(value.provider, 'p1')
+    assert.equal(value.model, 'm1')
+    assert.equal(requests.length, 1)
   })
 })
 

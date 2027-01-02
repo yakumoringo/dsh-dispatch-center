@@ -182,13 +182,23 @@ function failureText(failure) {
 function createDeadline(outer, timeoutMs) {
   const controller = new AbortController()
   let timedOut = false
-  const onAbort = () => controller.abort(outer.reason)
-  if (outer.aborted) onAbort()
-  else outer.addEventListener('abort', onAbort, { once: true })
+  let abortError
   let rejectDeadline
   const deadline = new Promise((_, reject) => { rejectDeadline = reject })
   // The deadline may lose a race; mark it handled so it never surfaces as unhandled.
   deadline.catch(() => {})
+  const onAbort = () => {
+    // Cancellation must wake the deadline itself: an adapter that ignores the
+    // abort signal would otherwise hold the call until the timeout and report
+    // a timeout instead of an abort.
+    const error = new Error(`dispatch aborted by the session — ${failureText(outer?.reason)}`)
+    error.code = 'DISPATCH_ABORTED'
+    abortError = error
+    controller.abort(outer?.reason ?? error)
+    rejectDeadline(error)
+  }
+  if (outer?.aborted) onAbort()
+  else outer?.addEventListener?.('abort', onAbort, { once: true })
   const timer = setTimeout(() => {
     timedOut = true
     controller.abort(new Error(`dispatch timed out after ${timeoutMs} ms`))
@@ -198,9 +208,10 @@ function createDeadline(outer, timeoutMs) {
     signal: controller.signal,
     deadline,
     timedOut: () => timedOut,
+    abortError: () => abortError,
     dispose() {
       clearTimeout(timer)
-      outer.removeEventListener('abort', onAbort)
+      outer?.removeEventListener?.('abort', onAbort)
     },
   }
 }
@@ -432,8 +443,9 @@ const dispatchOutput = {
  * model: a pool entry is a preference, not a promise that the provider accepts that id. A
  * station whose advertised list has no such model is skipped and the next one is tried; a
  * station whose list cannot be read is kept as a last resort, because a failing catalog
- * endpoint says nothing about the chat route itself. Only when no station can serve the model
- * does the search fall back to every configured route. A plugin-owned route that advertises
+ * endpoint says nothing about the chat route itself. When no enabled pool station serves
+ * the model, the dispatch fails; it never falls back to routes outside the enabled pool.
+ * A plugin-owned route that advertises
  * no models at all is accepted for its configured id: an empty GUI catalog is a statement
  * about the catalog, not about what the route can serve.
  * @param ctx - plugin context.
@@ -699,7 +711,7 @@ export function resolveDispatchTools(ctx, exec, spec, { allow = [] } = {}) {
     requested = []
     label = 'none'
   } else if (typeof spec === 'string') {
-    const preset = TOOL_PRESETS[spec]
+    const preset = Object.hasOwn(TOOL_PRESETS, spec) ? TOOL_PRESETS[spec] : undefined
     if (preset === undefined) {
       throw new Error(
         `unknown tools preset "${spec}"; use one of ${Object.keys(TOOL_PRESETS).join(', ')}, or an array of tool names`,
@@ -851,7 +863,7 @@ export function dispatchModelTool(ctx, state, throttle) {
         },
         provider: {
           type: 'string',
-          description: 'Optional provider route id from settings. Omit it to let the 模型号池 pick the most preferred station that serves this model; without a pool entry the first configured route advertising the model wins.',
+          description: 'Optional provider route id from settings. Omit it to let the 模型号池 pick the most preferred enabled station that serves this model; when no enabled pool station serves it, the dispatch fails rather than falling back to a route outside the pool.',
         },
         model: {
           type: 'string',
@@ -941,7 +953,7 @@ export function dispatchModelTool(ctx, state, throttle) {
     },
     async execute(args, exec) {
       const roleName = args?.role === undefined ? undefined : requireString(args.role, 'role')
-      const explicitProvider = args?.provider === undefined ? undefined : requireString(args.provider, 'provider')
+      const explicitProvider = args?.provider === undefined ? undefined : requireString(args.provider, 'provider').trim()
       // Read the overrides once: route selection and the scheduling decision must
       // see the same table, and a store read is cheap next to a model round.
       // Fail closed when the store cannot be read: the stored tool allowlist is
@@ -965,14 +977,14 @@ export function dispatchModelTool(ctx, state, throttle) {
         const available = roles.map(item => item.name).join(', ') || 'none'
         throw new Error(`unknown role "${roleName}"; available roles: ${available}`)
       }
-      const explicitModel = args?.model === undefined ? undefined : requireString(args.model, 'model')
+      const explicitModel = args?.model === undefined ? undefined : requireString(args.model, 'model').trim()
       if (role === undefined && explicitModel === undefined) {
         throw new Error('argument "model" must be a non-empty string (or pass "role")')
       }
-      if (role !== undefined && explicitModel !== undefined && explicitModel.trim() !== role.model) {
+      if (role !== undefined && explicitModel !== undefined && explicitModel !== role.model) {
         throw new Error(`role "${role.name}" binds model "${role.model}"; conflicting explicit model "${explicitModel}"`)
       }
-      if (role !== undefined && explicitProvider !== undefined && explicitProvider.trim() !== role.provider) {
+      if (role !== undefined && explicitProvider !== undefined && explicitProvider !== role.provider) {
         throw new Error(`role "${role.name}" binds provider "${role.provider}"; conflicting explicit provider "${explicitProvider}"`)
       }
       const model = explicitModel ?? role.model
@@ -992,6 +1004,9 @@ export function dispatchModelTool(ctx, state, throttle) {
         throw new Error('give exactly one of "prompt" (one user turn) or "messages" (a conversation)')
       }
       const bareMessages = history ?? [{ role: 'user', content: textBlock(prompt) }]
+      if (role !== undefined && !bareMessages.some(message => message.role === 'user')) {
+        throw new Error(`role "${role.name}" needs at least one user turn in "messages" so its duty and prompt can be applied`)
+      }
       // The role's duty and short prompt travel ahead of the first user turn;
       // the raw prompt stays as it was for the job label and the row preview.
       const messages = role === undefined ? bareMessages : applyRoleToMessages(role, bareMessages)
@@ -1033,9 +1048,14 @@ export function dispatchModelTool(ctx, state, throttle) {
         const permissionMode = cliRoute.permissionModes[preset]
         const task = cliTaskText(messages, system)
         const cliStartedAt = Date.now()
-        const cliGate = createDeadline(exec.signal, timeoutMs)
         const cliJob = startDispatchJob(ctx, exec, { provider, model, prompt, history: args?.messages, role: role?.name })
-        const cliSignal = cliJob === undefined ? cliGate.signal : AbortSignal.any([cliGate.signal, cliJob.signal])
+        // The deadline wakes for either cancellation source, including a cancelled
+        // job row whose adapter ignores AbortSignal.
+        const cliOuter = cliJob === undefined
+          ? exec.signal
+          : exec.signal === undefined ? cliJob.signal : AbortSignal.any([exec.signal, cliJob.signal])
+        const cliGate = createDeadline(cliOuter, timeoutMs)
+        const cliSignal = cliGate.signal
         cliJob?.progress(`waiting for the CLI agent · ${permissionMode}`)
         let cliRelease
         let cliReported = false
@@ -1045,6 +1065,8 @@ export function dispatchModelTool(ctx, state, throttle) {
           throttle.report(provider, outcome)
         }
         try {
+          // A signal cancelled before the gate was built must not spawn a CLI.
+          if (cliGate.abortError() !== undefined) throw cliGate.abortError()
           if (pooled) {
             try {
               cliRelease = await throttle.acquire(provider, { signal: cliSignal })
@@ -1134,9 +1156,14 @@ export function dispatchModelTool(ctx, state, throttle) {
       const maxSteps = optionalInteger(args?.max_steps, 'max_steps', 1, DEFAULT_MAX_STEPS) ?? DEFAULT_MAX_STEPS
 
       const startedAt = Date.now()
-      const gate = createDeadline(exec.signal, timeoutMs)
       const job = startDispatchJob(ctx, exec, { provider, model, prompt, history: args?.messages, role: role?.name })
-      const signal = job === undefined ? gate.signal : AbortSignal.any([gate.signal, job.signal])
+      // The deadline wakes for either cancellation source, including a cancelled
+      // job row whose adapter ignores AbortSignal.
+      const outer = job === undefined
+        ? exec.signal
+        : exec.signal === undefined ? job.signal : AbortSignal.any([exec.signal, job.signal])
+      const gate = createDeadline(outer, timeoutMs)
+      const signal = gate.signal
       // One stable affinity id for the whole dispatch. The job row already has one;
       // a plugin-owned adapter derives its session affinity from this field, so it
       // must not change between rounds.
@@ -1182,6 +1209,9 @@ export function dispatchModelTool(ctx, state, throttle) {
       job?.progress(useTools ? `waiting for the route · tools: ${selection.label}` : 'waiting for the route')
       try {
         for (let round = 1; round <= maxSteps; round += 1) {
+          // A signal cancelled before the gate was built must not start a request.
+          if (gate.abortError() !== undefined) throw gate.abortError()
+          if (gate.timedOut()) throw new Error(`dispatch timed out after ${timeoutMs} ms`)
           // The final round always omits tools, so the worker has to answer instead
           // of asking for another call it cannot run.
           const admitTools = useTools && round < maxSteps
@@ -1280,8 +1310,9 @@ export function dispatchModelTool(ctx, state, throttle) {
           let batch
           if (admitted.length > 0) {
             let batchSet
+            const pendingTools = resolveToolSet()
             try {
-              batchSet = await withDeadline(gate.deadline, resolveToolSet())
+              batchSet = await withDeadline(gate.deadline, pendingTools)
               batch = await withDeadline(gate.deadline, ctx.tools.execute({
                 calls: callArguments(admitted),
                 signal,
@@ -1290,7 +1321,10 @@ export function dispatchModelTool(ctx, state, throttle) {
               }))
             } finally {
               // One admission per batch: the step's tool set is not reusable.
-              batchSet?.dispose?.()
+              // A late admission that lost the deadline race is disposed when it
+              // finally arrives, so a timeout cannot leak it.
+              if (batchSet !== undefined) batchSet?.dispose?.()
+              else void pendingTools.then(set => set?.dispose?.(), () => {}).catch(() => {})
             }
             batchResults.push(...batch.results)
           }
