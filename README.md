@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <code>v0.22.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>266 tests</code>
+  <code>v0.22.0</code> · <code>MIT</code> · <code>Node.js ESM</code> · <code>304 tests</code>
 </p>
 
 <p align="center">
@@ -273,7 +273,7 @@ Notes:
 Requires Node.js (ESM). There is no build step and no runtime dependency beyond the DSH host.
 
 ```bash
-# 266 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger, CLI transport, roles
+# 304 unit tests: store, pool, throttle, route ownership, UI server, dispatcher ledger, CLI transport, roles
 node --test "test/*.test.mjs" "center/test/*.test.mjs"
 
 # Live acceptance (reads your local DSH profile and store read-only; writes temp dirs)

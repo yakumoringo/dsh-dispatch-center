@@ -139,3 +139,5 @@ API（对齐现有 `PUT /api/notes`、`PUT /api/pool` 模式，`ui/server.js:228
 - 角色编辑只改页面草稿，点底部「保存」才整表 `PUT /api/roles`（与号池页一致）；服务端拒绝时提示原因、不落盘，草稿保留。
 - `MAX_BODY_BYTES` 由 64 KB 提到 1 MB：50 个角色 × 2000 字提示词的中文整表可超过 64 KB。
 - `agent/pre-step` 注入在单测里用假 host 验证（注册监听、内容变化才重注入、空表不注入）；真实宿主上的注入仍需重载 DSH 后看一个真实会话确认（验收项 5）。
+- 文案双语（`locale/zh.json`、`locale/en.json` 同步加 key）未落地：当前角色页文案硬编码在 `ui/index.html`，locale 仍只有 `meta.{title,description,detail}`。
+- 插件 `inject` 声明仍为 `['llm', 'tools']`，没有加 `agents`；角色表通过 `ctx.on('agent/pre-step')` 监听注入，而不是写 `agent.inbox.nextStep`。
