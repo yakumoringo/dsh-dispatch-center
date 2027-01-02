@@ -169,7 +169,7 @@ function uniqueStrings(value) {
 }
 
 /** 任务标识安全化：只影响文件名，记录正文仍用原始标识。 */
-function safeTaskId(taskId) {
+export function safeTaskId(taskId) {
   const cleaned = String(taskId ?? '')
     .trim()
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
@@ -250,21 +250,31 @@ function fenced(text, language = '') {
 // the pass pattern: "是否通过" must not read as a pass. Fail covers a negation
 // ("未/没/不/无法/没能", optionally 能/曾/完全/获/顺利) directly before the result
 // word, so 没通过, 没有完成, 未能成功, 未能达标, 未完全完成 and 不完全通过 all fail.
-const FAIL_VERDICT = /(?:未|没(?:有)?|不|无法|没能)(?:能|曾|完全|获|顺利)?(?:通过|完成|达标|达成|成功|合格|及格|满足|符合)|失败/
+const FAIL_VERDICT = /(?:未|没(?:有)?|不|无法|没能)(?:能|曾|完全|全部|基本|均已|已|获|顺利)?(?:通过|完成|达标|达成|成功|合格|及格|满足|符合)|失败/
 const UNKNOWN_VERDICT = /部分通过|部分完成|待复核|待判定|待定|是否通过|通过与否|完成度|通过率|成功率|完成率/
 const PASS_VERDICT = /通过|成功|达标|完成/
+// A label is authoritative only when the whole label is a verdict phrase
+// (optional negation/degree + result word + optional 验收/检查/测试); noun labels
+// like "通过标准" or "完成情况" are descriptive and their bodies are judged.
+const VERDICT_LABEL = new RegExp(
+  `^(?:未|没(?:有)?|不|无法|没能)?(?:能|曾|完全|获|顺利|全部|均已|已|基本)?(?:通过|完成|达标|达成|成功|合格|及格|满足|符合)(?:验收|检查|测试)?$|^(?:未|没(?:有)?|不|无法|没能)?失败$`,
+)
+// Explicit partial/uncertain conclusions are verdict labels too; metric nouns
+// such as 完成度/通过率 stay descriptive and defer to the body.
+const UNKNOWN_VERDICT_LABEL = /^(?:部分通过|部分完成|待复核|待判定|待定|是否通过|通过与否待定?)$/
 
 function verdictOf(value) {
   const text = textOf(value)
   if (text === '') return 'unknown'
   // The documented format starts with the conclusion label (`通过：…` /
-  // `未通过：…`). Read the short label before the first colon on its own, so the
-  // explanation after it cannot overturn the verdict: "通过：已修复此前失败的用例"
-  // is a pass even though the body mentions a failure. A label that names the
-  // verdict is authoritative; a merely descriptive label ("验收结论：…") falls
-  // back to the full text.
-  const label = text.match(/^([^:：\n]{1,12})[:：]/)?.[1]?.trim() ?? ''
-  const sources = label === '' ? [text] : [label, text]
+  // `未通过：…`). A verdict-shaped label is authoritative, so an explanation
+  // after it cannot overturn the verdict. Every other label is descriptive: its
+  // body after the first colon is judged on its own, so positive words inside
+  // labels such as "通过标准" cannot count as a verdict.
+  const labelMatch = text.match(/^([^:：\n]{1,12})[:：]([\s\S]*)$/)
+  const label = labelMatch === null ? '' : labelMatch[1].trim()
+  const authoritative = label !== '' && (VERDICT_LABEL.test(label) || UNKNOWN_VERDICT_LABEL.test(label))
+  const sources = authoritative ? [label, text] : [labelMatch === null ? text : labelMatch[2]]
   for (const source of sources) {
     if (FAIL_VERDICT.test(source)) return 'fail'
     if (UNKNOWN_VERDICT.test(source)) return 'unknown'

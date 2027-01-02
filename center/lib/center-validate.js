@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { normalizePool } from '../../pool.js'
 import { CENTER_CONCURRENCY, collectCapability, stationKey } from './capability.js'
+import { safeTaskId } from './center-record.js'
 import { loadDispatchDeps } from './dispatch-deps.js'
 import { FILE_PLAN, resolveLatchedLedgerRoot, writeAtomic, writeSnapshot, writeWithBackup } from './ledger.js'
 import { renderDispatchPlan, validateDispatchPlan } from './plan.js'
@@ -101,17 +103,12 @@ const RESULT_SCHEMA = {
 /** 把可用候选路由算出来：启用中的号池站点，去掉本会话模型与重复项。 */
 function availableRoutes(store, excluded) {
   const skip = new Set(Array.isArray(excluded) ? excluded : [])
-  const seen = new Set()
   const routes = []
-  for (const station of Array.isArray(store?.pool) ? store.pool : []) {
-    if (!station || station.enabled === false) continue
-    const provider = typeof station.provider === 'string' ? station.provider.trim() : ''
-    const model = typeof station.model === 'string' ? station.model.trim() : ''
-    if (!provider || !model) continue
-    const key = stationKey(provider, model)
-    if (skip.has(key) || seen.has(key)) continue
-    seen.add(key)
-    routes.push({ provider, model, key })
+  for (const station of normalizePool(store?.pool)) {
+    if (station.enabled === false) continue
+    const key = stationKey(station.provider, station.model)
+    if (skip.has(key)) continue
+    routes.push({ provider: station.provider, model: station.model, key })
   }
   return routes
 }
@@ -289,6 +286,30 @@ export function createCenterValidateTool(ctx, settings = {}, loadDeps = loadDisp
             resolveTools: (spec) => resolveToolSpec({ deps, ctx, exec, allow, spec }),
           })
 
+      if (validation.ok) {
+        // Different task ids can sanitize to the same record filename; reject
+        // the plan before records for one task can be counted for another.
+        const seenSafeIds = new Map()
+        const planTasks = Array.isArray(parsed.plan?.tasks) ? parsed.plan.tasks : []
+        for (const item of planTasks) {
+          const id = item !== null && typeof item === 'object' && typeof item.id === 'string' ? item.id.trim() : ''
+          if (id === '') continue
+          const safe = safeTaskId(id)
+          const previous = seenSafeIds.get(safe)
+          if (previous !== undefined && previous !== id) {
+            validation.ok = false
+            validation.reasons.push({
+              task: id,
+              field: 'id',
+              code: 'task-id-collision',
+              message: `任务 ${previous} 与 ${id} 会映射到同一个记录文件名，请改成可区分的标识`,
+            })
+          } else if (previous === undefined) {
+            seenSafeIds.set(safe, id)
+          }
+        }
+      }
+
       if (!validation.ok) {
         const record = { round, at: now.toISOString(), reasons: validation.reasons }
         const attempts = keepTwoAttempts([...state.attempts, record])
@@ -310,15 +331,11 @@ export function createCenterValidateTool(ctx, settings = {}, loadDeps = loadDisp
 
       const content = renderDispatchPlan(parsed.plan, { raw: parsed.raw, now })
       const planPath = join(run.dir, FILE_PLAN)
-      // 同一轮已经有一版被接受的派发单时，旧版留备份再覆盖：基准变更必须可追溯。
-      const previousAccepted = typeof state.accepted?.path === 'string' && state.accepted.path ? state.accepted.path : ''
+      // 同一轮已经写过派发单时，旧版留备份再覆盖：基准变更必须可追溯。
+      // 不依赖 校验状态.json（它可能丢失或损坏）；目标文件存在就以备份方式写。
       const notes = [...rootNotes, ...validation.notes]
-      if (previousAccepted) {
-        const { backup } = await writeWithBackup(planPath, content, { now })
-        if (backup) notes.push({ task: null, message: `本轮上一版派发单已备份为 ${backup}` })
-      } else {
-        await writeSnapshot(planPath, content)
-      }
+      const { backup } = await writeWithBackup(planPath, content, { now })
+      if (backup) notes.push({ task: null, message: `本轮上一版派发单已备份为 ${backup}` })
       // 规格「顶层固定文件」要求账本顶层也留一份最近一轮的派发单。
       const topPath = join(root, FILE_PLAN)
       await writeSnapshot(topPath, content)

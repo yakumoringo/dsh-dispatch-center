@@ -1,4 +1,4 @@
-﻿import { test } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, readdir, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -303,7 +303,9 @@ test('final 收口清掉本轮指针，下一次记账落到新的轮次目录',
   const first = await tool.execute({ ...recordArgs({ task_id: 'T1' }), workspace, final: true }, {})
   assert.equal(first.ok, true)
   assert.equal(await pointerExists(run), false)
-  // 模块级账本根会被上一条用例 latch 住，出现「根切换」类告警是正常的；\r\n  // 这里只关心有没有走到「清理失败」那条分支。\r\n  assert.equal(first.warnings.filter((line) => line.includes('清理失败')).length, 0)
+  // 模块级账本根会被上一条用例 latch 住，出现「根切换」类告警是正常的；
+  // 这里只关心有没有走到「清理失败」那条分支。
+  assert.equal(first.warnings.filter((line) => line.includes('清理失败')).length, 0)
   assert.ok((await readFile(join(run.dir, '_plan.md'), 'utf8')).includes('## 总体结论'))
   const firstBytes = await readFile(first.record, 'utf8')
 
@@ -327,7 +329,8 @@ test('final 收口时 _plan.md 写失败则保留指针，并在回执里告警'
 
   assert.equal(result.ok, true)
   assert.ok(result.warnings.some((line) => line.includes('_plan.md 写入失败')))
-  // 结论算出来了但没落盘：回执带着结论 + 告警，账本侧保持未收口（指针还在）。\r\n  assert.ok(result.overallConclusion)
+  // 结论算出来了但没落盘：回执带着结论 + 告警，账本侧保持未收口（指针还在）。
+  assert.ok(result.overallConclusion)
   // 摘要没写成功就不许清指针：已写的任务记录留着，下一轮还能接着写同一目录。
   assert.equal(await pointerExists(run), true)
   assert.ok((await readFile(result.record, 'utf8')).includes('## 完整回复'))
@@ -369,6 +372,22 @@ test('验收判定以冒号前的结论标签为准，否定结论不会被「�
     ['未能达标：指标不足', 'fail'],
     ['未完全完成：仍有遗漏', 'fail'],
     ['不合格：缺少必要字段', 'fail'],
+    ['完成情况：还有两项未通过，暂不达标', 'fail'],
+    ['通过情况：3 项里 1 项通过，2 项未通过', 'fail'],
+    ['完成状态：未完成', 'fail'],
+    ['验收通过情况：全部通过', 'pass'],
+    ['测试结果：全部通过', 'pass'],
+    ['通过标准：目前仍未通过', 'fail'],
+    ['完成度：尚未完成', 'fail'],
+    ['通过条件：目前不合格', 'fail'],
+    ['通过标准：请查收', 'unknown'],
+    ['完成情况：三项均已完成', 'pass'],
+    ['通过情况：全部通过', 'pass'],
+    ['未全部通过：仍有两项失败', 'fail'],
+    ['未全部完成：仍有遗漏', 'fail'],
+    ['没有全部通过：尚需返修', 'fail'],
+    ['完成情况：未全部完成', 'fail'],
+    ['全部通过：验收完成', 'pass'],
   ]
   for (const [acceptance, expected] of cases) {
     const workspace = await tempWorkspace()

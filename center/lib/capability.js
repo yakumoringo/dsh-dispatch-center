@@ -1,5 +1,7 @@
 /** 账本能力清单的渲染与采集；纯函数在前，数据采集在后。 */
 
+import { normalizePool } from '../../pool.js'
+
 /** 调度中心自身允许的并发派发数（规格固定值）。 */
 export const CENTER_CONCURRENCY = 2
 
@@ -71,9 +73,8 @@ function routeTable(routes, store, now) {
 }
 
 function buildRoutes(store, owners) {
-  const pool = Array.isArray(store?.pool) ? store.pool : []
-  return pool
-    .filter((station) => station && station.enabled !== false)
+  return normalizePool(store?.pool)
+    .filter((station) => station.enabled !== false)
     .map((station) => {
       const key = stationKey(station.provider, station.model)
       return { key, owner: owners?.[key] === 'plugin' ? 'plugin' : 'pool' }
@@ -93,7 +94,7 @@ function renderRouteSection({ store, storeError, routes, excluded, now }) {
   const visible = routes.filter((route) => !excluded.includes(route.key))
   const poolRoutes = visible.filter((route) => route.owner !== 'plugin')
   const pluginRoutes = visible.filter((route) => route.owner === 'plugin')
-  const disabled = (Array.isArray(store.pool) ? store.pool : []).filter((s) => s?.enabled === false).length
+  const disabled = normalizePool(store?.pool).filter((station) => station.enabled === false).length
 
   if (poolRoutes.length === 0) {
     lines.push('号池为空，没有可派发的站点。', '')
@@ -126,7 +127,7 @@ function renderToolSection({ toolGroups, toolError }) {
 
 function renderThrottleSection({ throttle, ownerCount }) {
   const value = throttle ?? {}
-  const concurrency = typeof value.concurrency === 'number' ? value.concurrency : 1
+  const concurrency = typeof value.concurrency === 'number' ? value.concurrency : 2
   const rpm = typeof value.rpm === 'number' ? value.rpm : 30
   const cooldownMs = typeof value.cooldownMs === 'number' ? value.cooldownMs : 60_000
   const maxCooldownMs = typeof value.maxCooldownMs === 'number' ? value.maxCooldownMs : 900_000
@@ -134,7 +135,7 @@ function renderThrottleSection({ throttle, ownerCount }) {
     '## 调度约束',
     '',
     `- 中心自身并发上限：${CENTER_CONCURRENCY}`,
-    `- 站点限流并发：${concurrency}（号池持久化覆盖值；插件默认 1）`,
+    `- 站点限流并发：${concurrency}（号池持久化覆盖值；号池默认并发 2、每分钟 30）`,
     `- 每分钟请求数：${rpm}`,
     `- 429 冷却时长：${cooldownMs} ms（上限 ${maxCooldownMs} ms）`,
     `- 插件自有路由不计入号池限流（插件自有 ${ownerCount} 条）`,
@@ -285,8 +286,7 @@ export async function collectCapability({ ctx, exec, now = new Date(), deps = {}
         warnings.push('路由归属不可用（ctx.llm 未就绪），插件自有路由按 0 条计')
       }
       owners = {}
-      for (const station of Array.isArray(store.pool) ? store.pool : []) {
-        if (!station?.provider) continue
+      for (const station of normalizePool(store.pool)) {
         const owner = deps.routeOwnerOf(station.provider, descriptors, store.routePolicy)?.owner
         owners[stationKey(station.provider, station.model)] = owner === 'plugin' ? 'plugin' : 'pool'
       }
@@ -301,8 +301,10 @@ export async function collectCapability({ ctx, exec, now = new Date(), deps = {}
   const sessionModel = resolveSessionModel(exec)
   const excluded = []
   if (sessionModel && store) {
-    for (const station of Array.isArray(store.pool) ? store.pool : []) {
-      if (station?.provider === sessionModel.provider && station?.model === sessionModel.model) {
+    const provider = typeof sessionModel.provider === 'string' ? sessionModel.provider.trim() : ''
+    const model = typeof sessionModel.model === 'string' ? sessionModel.model.trim() : ''
+    for (const station of normalizePool(store.pool)) {
+      if (station.provider === provider && station.model === model) {
         excluded.push(stationKey(station.provider, station.model))
       }
     }

@@ -46,14 +46,17 @@ test('工具 schema 不使用 type 数组（宿主校验器只接受单一 type 
   const tools = collectTools()
   assert.ok(tools.length >= 4)
   const offenders = []
+  const checked = []
   for (const tool of tools) {
     for (const [key, schema] of Object.entries({
-      inputSchema: tool.inputSchema,
-      outputSchema: tool.outputSchema,
+      parameters: tool.parameters,
+      'output.schema': tool.output?.schema,
     })) {
-      if (schema === undefined) continue
+      assert.ok(schema !== undefined, `${tool.name}.${key} must exist`)
+      checked.push(`${tool.name}.${key}`)
       for (const hit of typeArrays(schema, `${tool.name}.${key}`)) offenders.push(hit)
     }
   }
+  assert.ok(checked.length >= 8, `expected the parameter and output schemas of all tools to be checked, got ${checked.length}`)
   assert.deepEqual(offenders, [], `这些位置还在用 type 数组：\n${offenders.join('\n')}`)
 })

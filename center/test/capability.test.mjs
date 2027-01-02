@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 
 import {
   CENTER_CONCURRENCY,
+  collectCapability,
   SPEED_STALE_MS,
   formatSpeedEntry,
   isSpeedStale,
@@ -186,4 +187,36 @@ test('本会话模型先取 model.current，再回退 options，取不到返回 
     }),
     { provider: 'p3', model: 'm3' },
   )
+})
+
+test('collectCapability normalizes malformed and padded pool rows before excluding the session model', async () => {
+  const ctx = { tools: { schemas: () => [{ name: 'read' }] }, llm: { listConfigurableProviders: () => [] } }
+  const exec = { agent: { model: { current: () => ({ provider: 'kimi', model: 'kimi-k2' }) } } }
+  const result = await collectCapability({
+    ctx,
+    exec,
+    now: NOW,
+    deps: {
+      readStore: async () => ({
+        ...storeFixture(),
+        pool: [
+          { provider: ' kimi ', model: ' kimi-k2 ', enabled: true },
+          { provider: 'deepseek-official', model: 'deepseek-v4', enabled: true },
+          { enabled: true },
+          { provider: '', model: 'broken' },
+          { provider: 'deepseek-official', model: 'deepseek-v4', enabled: true },
+        ],
+      }),
+      resolveDispatchTools: () => ({ names: ['read'], missing: [] }),
+      configurableRoutes: () => [],
+      routeOwnerOf: () => ({ owner: 'pool' }),
+    },
+  })
+  assert.deepEqual(result.excluded, ['kimi/kimi-k2'])
+  const markdown = renderCapabilityMarkdown(result)
+  assert.ok(!markdown.includes('undefined/undefined'), markdown)
+  assert.ok(!markdown.includes('/broken'), markdown)
+  assert.match(markdown, /本会话模型不参与派发：kimi\/kimi-k2/)
+  assert.equal(markdown.split('\n').filter((line) => line.includes('deepseek-official/deepseek-v4')).length, 1)
+  assert.equal(markdown.split('\n').filter((line) => line.startsWith('| ') && line.includes('| kimi/kimi-k2 |')).length, 0)
 })

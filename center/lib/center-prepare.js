@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 
+import { normalizePool } from '../../pool.js'
 import {
   collectCapability,
   isSpeedStale,
@@ -67,15 +68,12 @@ const RESULT_SCHEMA = {
 }
 
 function countRoutes(store) {
-  const pool = Array.isArray(store?.pool) ? store.pool : []
-  return pool.filter((station) => station && station.enabled !== false).length
+  return normalizePool(store?.pool).filter((station) => station.enabled !== false).length
 }
 
 function countStale(store, now) {
-  const pool = Array.isArray(store?.pool) ? store.pool : []
-  return pool.filter(
+  return normalizePool(store?.pool).filter(
     (station) =>
-      station &&
       station.enabled !== false &&
       isSpeedStale(store?.speed?.[stationKey(station.provider, station.model)], now),
   ).length

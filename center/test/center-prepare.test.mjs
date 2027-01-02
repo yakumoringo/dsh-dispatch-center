@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, readdir, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -168,4 +168,33 @@ test('号池读取失败时降级写明原因，工具不抛', async () => {
   assert.match(capability, /速度\/星级数据不可用：store 损坏/)
   assert.match(capability, /未能确定本会话模型，候选未剔除/)
   assert.ok(result.warnings.some((item) => item.includes('号池数据读取失败')))
+})
+
+test('route counts and the capability list come from the normalized pool', async () => {
+  const workspace = await tempWorkspace()
+  try {
+    const { tool, exec } = makeTool({
+      deps: fakeDeps({
+        readStore: async () => ({
+          ...storeFixture(),
+          pool: [
+            { provider: ' kimi ', model: ' kimi-k2 ', enabled: true },
+            { provider: 'deepseek-official', model: 'deepseek-v4', enabled: true },
+            { enabled: true },
+            { provider: '', model: 'broken' },
+            { provider: 'deepseek-official', model: 'deepseek-v4', enabled: true },
+          ],
+        }),
+      }),
+    })
+    const result = await tool.execute({ goal: '规范化验证', workspace }, exec)
+    assert.equal(result.routes, 2, 'duplicates and malformed rows must not be counted')
+    assert.deepEqual(result.excluded, ['kimi/kimi-k2'])
+    const capability = await readFile(join(result.root, FILE_CAPABILITY), 'utf8')
+    assert.ok(!capability.includes('undefined/undefined'), capability)
+    assert.ok(!capability.includes('/broken'))
+    assert.match(capability, /本会话模型不参与派发：kimi\/kimi-k2/)
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
 })

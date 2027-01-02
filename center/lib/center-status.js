@@ -239,6 +239,10 @@ export function planHasDispatchMarker(plan, tasks = []) {
 }
 
 /** 读一份派发单.md，取出围栏里的原文 JSON；读不到/坏了返回 null 或带 error 的部分结果。 */
+function isValidPlanShape(plan) {
+  return isPlainObject(plan) && Array.isArray(plan.tasks) && plan.tasks.length > 0
+}
+
 async function readPlanAt(path) {
   let markdown
   try {
@@ -249,7 +253,11 @@ async function readPlanAt(path) {
   const raw = extractPlanRaw(markdown)
   if (!raw) return { path, plan: null, error: '派发单.md 里找不到「派发单原文（JSON）」围栏，无法对账' }
   try {
-    return { path, plan: JSON.parse(raw), error: null }
+    const plan = JSON.parse(raw)
+    if (!isValidPlanShape(plan)) {
+      return { path, plan: null, error: '派发单原文 JSON 不是有效的派发单（需要含非空 tasks 数组的对象），无法对账' }
+    }
+    return { path, plan, error: null, markdown }
   } catch (error) {
     return { path, plan: null, error: `派发单原文 JSON 解析失败：${error?.message || error}` }
   }
@@ -326,6 +334,43 @@ async function collectLedgerStats(root) {
   }
 }
 
+function runNameOrder(left, right) {
+  const parse = (name) => {
+    const match = name.match(/^(\d{8}-\d{4})(?:-(\d+))?$/)
+    return { base: match[1], seq: match[2] ? Number(match[2]) : 1 }
+  }
+  const a = parse(left)
+  const b = parse(right)
+  if (a.base !== b.base) return a.base < b.base ? -1 : 1
+  return a.seq - b.seq
+}
+
+/** Find the run directory whose plan copy is byte-identical to the top-level plan. */
+async function findRunDirOwningPlan(root, markdown) {
+  let items
+  try {
+    items = await readdir(join(root, 'runs'), { withFileTypes: true })
+  } catch {
+    return null
+  }
+  const names = items
+    .filter((item) => item.isDirectory() && RUN_DIR_PATTERN.test(item.name))
+    .map((item) => item.name)
+    .sort(runNameOrder)
+    .reverse()
+  for (const name of names) {
+    const dir = join(root, 'runs', name)
+    let text
+    try {
+      text = await readFile(join(dir, FILE_PLAN), 'utf8')
+    } catch {
+      continue
+    }
+    if (text === markdown) return dir
+  }
+  return null
+}
+
 /**
  * 只读对账。先后顺序固定：先找基准（本轮派发单 → 账本顶层派发单），
  * 再解析账本记录，最后算进度与缺口——同一状态重复调用输出必须一模一样。
@@ -357,6 +402,7 @@ export function createCenterStatusTool(_ctx, settings = {}) {
       let baseline = BASELINE_NONE
       let planPath = null
       let plan = null
+      let planMarkdown = null
       let brokenPlans = 0
       for (const candidate of candidates) {
         const found = await readPlanAt(candidate.path)
@@ -372,6 +418,7 @@ export function createCenterStatusTool(_ctx, settings = {}) {
         baseline = candidate.baseline
         planPath = candidate.path
         plan = found.plan
+        planMarkdown = found.markdown
         break
       }
 
@@ -391,7 +438,19 @@ export function createCenterStatusTool(_ctx, settings = {}) {
 
       const tasks = tasksOf(plan)
       const markerAvailable = baseline !== BASELINE_NONE && planHasDispatchMarker(plan, tasks)
-      const recordsByTask = await collectRecords(run?.dir ?? null, tasks)
+      // Records must come from the run the baseline plan belongs to. A top-level
+      // fallback plan is usually from an earlier round; collecting the current
+      // (plan-less) run's records would mix two rounds and misreport gaps.
+      let recordsDir = run?.dir ?? null
+      if (baseline === BASELINE_TOP) {
+        // Reuse the markdown read by readPlanAt: a second read could pair the
+        // old parsed plan with a newer top-level file and the wrong run dir.
+        recordsDir = planMarkdown === null ? null : await findRunDirOwningPlan(root, planMarkdown)
+        if (recordsDir !== null) {
+          notes.push(`顶层最近派发单匹配到历史轮次目录 ${recordsDir}，按该轮记录对账。`)
+        }
+      }
+      const recordsByTask = await collectRecords(recordsDir, tasks)
 
       const dispatchedNotRecorded = []
       const recordedNotAccepted = []

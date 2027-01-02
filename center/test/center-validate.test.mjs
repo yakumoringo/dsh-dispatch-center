@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -376,6 +376,64 @@ test('同一轮再次接受新版派发单时留旧版备份，校验失败不�
   assert.ok(files.some((name) => name.startsWith(`${FILE_PLAN}.bak-`)), files.join(','))
   assert.match(await readFile(second.plan.path, 'utf8'), /第二版/)
   assert.match(await readFile(first.plan.topPath, 'utf8'), /第二版/)
+})
+
+test('a missing validation state file still backs up an existing plan before replacing it', async () => {
+  const workspace = await tempWorkspace()
+  const { tool, exec } = makeTool()
+  const first = await tool.execute({ plan: plan([task({ goal: '第一版' })]), workspace }, exec)
+  assert.equal(first.ok, true)
+  await rm(join(first.runDir, '校验状态.json'), { force: true })
+  const second = await tool.execute({ plan: plan([task({ goal: '第二版' })]), workspace }, exec)
+  assert.equal(second.ok, true)
+  assert.equal(second.runDir, first.runDir)
+  const files = await readdir(first.runDir)
+  assert.ok(files.some((name) => name.startsWith(`${FILE_PLAN}.bak-`)), files.join(','))
+  assert.match(await readFile(second.plan.path, 'utf8'), /第二版/)
+})
+
+test('task ids that sanitize to the same record filename are rejected before acceptance', async () => {
+  const workspace = await tempWorkspace()
+  const { tool, exec } = makeTool()
+  const result = await tool.execute({
+    plan: plan([
+      task({ id: 'T1/A', goal: 'A' }),
+      task({ id: 'T1_A', goal: 'B' }),
+    ]),
+    workspace,
+  }, exec)
+  assert.equal(result.ok, false)
+  assert.ok(result.reasons.some((reason) => reason.code === 'task-id-collision'), JSON.stringify(result.reasons))
+  assert.equal(result.plan, null)
+})
+
+test('a padded pool row still excludes the session model and rejects self-route tasks', async () => {
+  const workspace = await tempWorkspace()
+  try {
+    const deps = fakeDeps({
+      readStore: async () => ({
+        ...storeFixture(),
+        pool: [
+          { provider: ' kimi ', model: ' kimi-k2 ', enabled: true },
+          { provider: 'deepseek-official', model: 'deepseek-v4', enabled: true },
+          { enabled: true },
+          { provider: '', model: 'broken' },
+          { provider: 'deepseek-official', model: 'deepseek-v4', enabled: true },
+        ],
+      }),
+    })
+    const { tool, exec } = makeTool({ deps })
+    const result = await tool.execute({
+      plan: plan([task({ route: { provider: 'kimi', model: 'kimi-k2' } })]),
+      workspace,
+    }, exec)
+    assert.equal(result.ok, false)
+    const self = result.reasons.find((reason) => reason.code === 'route-self')
+    assert.ok(self, JSON.stringify(result.reasons))
+    assert.match(self.message, /kimi\/kimi-k2/)
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
 })
 
 test('独立任务多于并发上限时放行，但提示会分波执行', async () => {

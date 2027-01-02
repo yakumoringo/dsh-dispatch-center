@@ -8,7 +8,7 @@ import { createCenterRecordTool, extractPlanRaw } from '../lib/center-record.js'
 import { createCenterStatusTool } from '../lib/center-status.js'
 import { FILE_PLAN, writeSnapshot } from '../lib/ledger.js'
 import { renderDispatchPlan } from '../lib/plan.js'
-import { resolveRunDir } from '../lib/run-dir.js'
+import { resolveRunDir, startNewRun } from '../lib/run-dir.js'
 
 const NOW = new Date(2026, 11, 11, 15, 10, 0)
 
@@ -364,6 +364,48 @@ test('a plan that exists but cannot be parsed falls back to the top-level plan, 
     assert.equal(none.warnings.length, 2)
     assert.ok(none.notes.some((note) => /无法解析/.test(note)))
     assert.match(renderOf(none), /无基准可对账/)
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test('a plan-less new run falls back to the top plan and reconciles that plan own run records', async () => {
+  const workspace = await tempWorkspace()
+  try {
+    const source = makePlan([task({ id: 'T1' }), task({ id: 'T2' })])
+    const { root, run } = await setupRun(workspace, source)
+    const raw = JSON.stringify(source, null, 2)
+    await writeSnapshot(join(root, FILE_PLAN), renderDispatchPlan(source, { raw, now: NOW }))
+    await recordTask(workspace, 'T2', '通过：旧轮完成')
+    // A new round exists with no plan yet, e.g. a failed center_validate opened it.
+    await startNewRun({ root, now: new Date(2026, 11, 11, 15, 12, 0) })
+    const result = await makeTool().execute({ workspace }, {})
+    assert.equal(result.baseline, 'top-plan')
+    assert.equal(result.progress.recorded, 1, 'records come from the run that owns the top plan')
+    assert.equal(result.progress.accepted, 1)
+    assert.deepEqual(result.gaps.dispatchedNotRecorded.map((item) => item.taskId), ['T1'])
+    assert.ok(result.notes.some((note) => note.includes('历史轮次目录')), result.notes.join('|'))
+    assert.notEqual(result.runName, run.name)
+  } finally {
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test('a valid JSON non-plan is not a valid baseline and falls back to the top plan', async () => {
+  const workspace = await tempWorkspace()
+  try {
+    const source = makePlan([task({ id: 'T1' })])
+    const { root, run } = await setupRun(workspace, source)
+    const raw = JSON.stringify(source, null, 2)
+    await writeSnapshot(join(root, FILE_PLAN), renderDispatchPlan(source, { raw, now: NOW }))
+    for (const bad of ['null', '[]', '{"tasks":{}}', '{"tasks":[]}']) {
+      const markdown = `# 派发单\n\n## 派发单原文（JSON）\n\n\`\`\`json\n${bad}\n\`\`\`\n`
+      await writeFile(join(run.dir, FILE_PLAN), markdown, 'utf8')
+      const result = await makeTool().execute({ workspace }, {})
+      assert.equal(result.baseline, 'top-plan', `bad shape ${bad} must not be a run baseline`)
+      assert.equal(result.progress.total, 1)
+      assert.ok(result.warnings.some((warning) => warning.includes('不是有效的派发单')), `bad shape ${bad}: ${result.warnings.join('|')}`)
+    }
   } finally {
     await rm(workspace, { recursive: true, force: true })
   }

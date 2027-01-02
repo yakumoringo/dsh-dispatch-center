@@ -176,15 +176,23 @@ async function readFileDir(dir) {
   return readdir(dir, { withFileTypes: true })
 }
 
-/** 从真号池里取启用站点；取不到返回空数组（调用方走降级断言）。 */
+/** 从真号池里取启用站点；只读解析原始 store.json，不调用会改写损坏文件的 readStore。 */
 async function readRealPool() {
   const deps = await loadDispatchDeps()
-  if (typeof deps.readStore !== 'function') return { deps, store: null, error: deps.error || 'readStore 不可用' }
+  const file = typeof deps.storePath === 'function' ? deps.storePath() : null
+  if (typeof file !== 'string' || file === '') return { deps, store: null, error: deps.error || 'storePath 不可用' }
+  let raw
   try {
-    const store = await deps.readStore()
-    return { deps, store, error: null }
+    raw = await readFile(file, 'utf8')
   } catch (error) {
+    if (error?.code === 'ENOENT') return { deps, store: null, error: 'store.json 尚未创建' }
     return { deps, store: null, error: error?.message || String(error) }
+  }
+  try {
+    const parsed = JSON.parse(raw.replace(/^\uFEFF/, ''))
+    return { deps, store: parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null, error: null }
+  } catch (error) {
+    return { deps, store: null, error: `store.json 不是合法 JSON：${error?.message || error}` }
   }
 }
 
@@ -636,7 +644,7 @@ test('[5/7] 并发与限流：排队、拒绝、429 冷却窗口的行为与规�
   assert.deepEqual(
     { ...THROTTLE_DEFAULTS },
     { concurrency: 1, rpm: 30, cooldownMs: 60_000, maxCooldownMs: 900_000 },
-    '号池站点默认限流：并发 1、每分钟 30 次、429 冷却 60s（上限 900s）',
+    '底层限流工厂默认：并发 1、每分钟 30 次、429 冷却 60s（上限 900s）；号池持久化默认并发 2',
   )
 
   // 同一站点限 1：第二个、第三个真实排队；不同站点互不阻塞。
