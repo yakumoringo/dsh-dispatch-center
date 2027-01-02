@@ -269,11 +269,21 @@ async function readCurrent() {
     throw error
   }
   try {
-    return withDefaults(JSON.parse(text))
+    // PowerShell's UTF8 writers add a BOM; a BOM-prefixed file is still the user's valid JSON, not corruption.
+    return withDefaults(JSON.parse(text.replace(/^\uFEFF/, '')))
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error
     const backup = `${storePath()}.corrupt-${Date.now()}.json`
-    await rename(storePath(), backup).catch(() => {})
+    try {
+      await rename(storePath(), backup)
+    } catch (renameError) {
+      // A quarantine that failed says nothing about the stored JSON: do not
+      // hand out defaults that the next save would write over the only copy.
+      const failure = new Error(`unreadable store could not be moved aside to ${backup}: ${renameError?.message ?? renameError}`)
+      failure.code = renameError?.code ?? 'STORE_QUARANTINE_FAILED'
+      failure.cause = renameError
+      throw failure
+    }
     console.warn(`[dsh-dispatch] unreadable store moved to ${backup}: ${error?.message ?? error}`)
     return defaults()
   }
@@ -287,8 +297,16 @@ export async function readStore(seed) {
   return serialized(async () => {
     const state = await readCurrent()
     if (seed !== undefined) {
-      const exists = await readFile(storePath(), 'utf8').then(() => true, () => false)
-      if (!exists) await write(nextState(state, seed))
+      let exists = true
+      try {
+        await readFile(storePath(), 'utf8')
+      } catch (error) {
+        // Only a missing file is the first-run case. Any other read error
+        // (EACCES, EISDIR, …) must not be mistaken for one and seed over it.
+        if (error?.code === 'ENOENT') exists = false
+        else throw error
+      }
+      if (!exists) return write(nextState(state, seed))
     }
     return state
   })

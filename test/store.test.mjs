@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -105,6 +105,57 @@ test('an explicit station row still overwrites a legacy fan-out at the 500-row c
   assert.equal(Object.keys(out).length, 500)
   assert.equal(out['p1/m'], 5)
   assert.equal(out['p2/m'], 3)
+})
+
+test('readStore(seed) returns the seeded state and never overwrites an existing file', async () => {
+  await scratchStore()
+  const { readStore, writeStore } = await import('../store.js')
+  const seed = { pool: [{ provider: 'legacy', model: 'm1', enabled: true }] }
+
+  const first = await readStore(seed)
+  assert.deepEqual(first.pool, seed.pool, 'the first read must return what the seed wrote')
+  assert.deepEqual((await readStore()).pool, seed.pool)
+
+  await writeStore({ pool: [] })
+  const existing = await readStore(seed)
+  assert.deepEqual(existing.pool, [], 'a seed must not overwrite an existing store, even an empty pool')
+  assert.deepEqual((await readStore()).pool, [])
+})
+
+test('a corrupt store whose quarantine rename fails rejects and keeps the original file', async () => {
+  const { dir, file } = await scratchStore()
+  await writeFile(file, '{ not json', 'utf8')
+  const fixedNow = 1_700_000_000_000
+  const blocker = `${file}.corrupt-${fixedNow}.json`
+  const originalNow = Date.now
+  Date.now = () => fixedNow
+  await mkdir(blocker)
+  try {
+    const { readStore, writeStore } = await import('../store.js')
+    await assert.rejects(readStore(), (error) => /could not be moved aside/.test(error?.message) && error?.cause !== undefined)
+    await assert.rejects(writeStore({ notes: { m: 'x' } }), /could not be moved aside/)
+    assert.equal(await readFile(file, 'utf8'), '{ not json', 'a failed quarantine must not touch the original bytes')
+
+    // Once the blocker is gone the same file recovers: quarantine succeeds and
+    // the next read returns defaults.
+    await rm(blocker, { recursive: true, force: true })
+    const recovered = await readStore()
+    assert.deepEqual(recovered.pool, [])
+    const after = await readdir(dir)
+    assert.ok(after.some((name) => name === `store.json.corrupt-${fixedNow}.json`), `backup missing; dir has: ${after.join(', ')}`)
+  } finally {
+    Date.now = originalNow
+  }
+})
+
+test('a UTF-8 BOM on an otherwise valid store is ignored, not quarantined', async () => {
+  const { dir, file } = await scratchStore()
+  await writeFile(file, '\uFEFF' + JSON.stringify({ pool: [{ provider: 'p', model: 'm' }], notes: { m: 'ok' } }), 'utf8')
+  const { readStore } = await import('../store.js')
+  const state = await readStore()
+  assert.deepEqual(state.pool, [{ provider: 'p', model: 'm' }])
+  assert.equal(state.notes.m, 'ok')
+  assert.ok(!(await readdir(dir)).some((name) => name.includes('.corrupt-')), 'a BOM must not quarantine the store')
 })
 
 test('a read error that is not bad JSON is rethrown without moving the store', async () => {
