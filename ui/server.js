@@ -7,7 +7,7 @@
  */
 
 import { createServer } from 'node:http'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +22,15 @@ const INDEX_PATH = fileURLToPath(new URL('./index.html', import.meta.url))
 // JSON body cap has room for the whole table plus envelope.
 const MAX_BODY_BYTES = 1024 * 1024
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/
+// Ports WHATWG fetch and browsers refuse to connect to. The ephemeral range on
+// some hosts includes them, so an OS-assigned port must be checked before use.
+const BROWSER_BLOCKED_PORTS = new Set([
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95,
+  101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161,
+  179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563,
+  587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060,
+  5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080,
+])
 
 /** Read a JSON request body, bounded so one client cannot exhaust memory. */
 async function readBody(req) {
@@ -342,6 +351,10 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
             sendJson(res, 400, { error: 'model must be a non-empty string' })
             return
           }
+          if (body?.provider !== undefined && typeof body.provider !== 'string') {
+            sendJson(res, 400, { error: 'provider must be a string when present' })
+            return
+          }
           const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
           const stars = body?.stars
           if (!(Number.isInteger(stars) && stars >= 0 && stars <= 5)) {
@@ -367,15 +380,15 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
             sendJson(res, 503, { error: 'speed test is unavailable in this host' })
             return
           }
+          if (body?.provider !== undefined && typeof body.provider !== 'string') {
+            sendJson(res, 400, { error: 'provider must be a string when present' })
+            return
+          }
           const provider = typeof body?.provider === 'string' ? body.provider.trim() : ''
           const result = await serializeSpeed(model, async () => {
+            let sample
             try {
-              const sample = await speedTest({ model, provider: provider === '' ? undefined : provider })
-              // A request without a station is measured on the first enabled one;
-              // the sample says which, so the write lands on that station only.
-              const station = provider !== '' ? provider : (typeof sample?.provider === 'string' ? sample.provider : '')
-              const saved = await store.updateSpeed({ provider: station, model }, sample)
-              return { status: 200, body: { speed: saved.speed[stationKey(station, model)] ?? null, provider: station } }
+              sample = await speedTest({ model, provider: provider === '' ? undefined : provider })
             } catch (error) {
               const reason = String(error?.message ?? error)
               const station = provider !== '' ? provider : error?.provider
@@ -389,6 +402,14 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
               }
               return { status: 502, body: { error: reason, ...(cleanupError ? { cleanupError } : {}) } }
             }
+            // A request without a station is measured on the first enabled one;
+            // the sample says which, so the write lands on that station only.
+            const station = provider !== '' ? provider : (typeof sample?.provider === 'string' ? sample.provider : '')
+            // Persistence failures are not measurement failures: they must not
+            // delete the station's previous valid sample. The outer handler
+            // answers them as an internal error instead.
+            const saved = await store.updateSpeed({ provider: station, model }, sample)
+            return { status: 200, body: { speed: saved.speed[stationKey(station, model)] ?? null, provider: station } }
           })
           sendJson(res, result.status, result.body)
           return
@@ -429,7 +450,32 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
             sendJson(res, 400, { error: 'entries must be at most 200 rows' })
             return
           }
+          for (let index = 0; index < body.entries.length; index += 1) {
+            const entry = body.entries[index]
+            if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+              sendJson(res, 400, { error: `entries[${index}] must be an object` })
+              return
+            }
+            if (typeof entry.provider !== 'string' || entry.provider.trim() === '') {
+              sendJson(res, 400, { error: `entries[${index}].provider must be a non-empty string` })
+              return
+            }
+            if (typeof entry.model !== 'string' || entry.model.trim() === '') {
+              sendJson(res, 400, { error: `entries[${index}].model must be a non-empty string` })
+              return
+            }
+            if (entry.enabled !== undefined && typeof entry.enabled !== 'boolean') {
+              sendJson(res, 400, { error: `entries[${index}].enabled must be a boolean` })
+              return
+            }
+          }
           const entries = normalizePool(body.entries)
+          if (entries.length !== body.entries.length) {
+            // normalizePool drops malformed rows and dedupes; silently writing
+            // the remainder would clear or shrink the pool on a bad request.
+            sendJson(res, 400, { error: 'entries contains duplicate provider/model stations' })
+            return
+          }
           await store.write({ pool: entries })
           state.entries = entries
           sendJson(res, 200, { pool: state.entries })
@@ -438,14 +484,18 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
         if (route === '/api/settings' && req.method === 'PUT') {
           const body = await readBody(req)
           const current = (await store.read()).ui
-          const autoOpen = typeof body?.autoOpen === 'boolean' ? body.autoOpen : current.autoOpen
+          // Only fields this request supplied go into the patch: the store
+          // merges it against the freshest copy, so two concurrent partial
+          // saves cannot overwrite each other with a stale full snapshot.
+          const ui = {}
+          if (typeof body?.autoOpen === 'boolean') ui.autoOpen = body.autoOpen
           const rawPort = body?.port
           const wanted = rawPort === undefined ? undefined : Number(rawPort)
           if (wanted !== undefined && !(Number.isInteger(wanted) && wanted >= 1024 && wanted <= 65535)) {
             sendJson(res, 400, { error: 'port must be an integer between 1024 and 65535' })
             return
           }
-          const nextPort = wanted ?? current.port
+          if (wanted !== undefined) ui.port = wanted
           let nextThrottle
           if (body?.throttle !== undefined) {
             const concurrency = body.throttle?.concurrency
@@ -460,14 +510,23 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
             }
             nextThrottle = { concurrency, rpm }
           }
-          const patch = { ui: { autoOpen, port: nextPort } }
+          const patch = { ui }
           if (nextThrottle !== undefined) patch.throttle = nextThrottle
           if (body?.toolAllow !== undefined) {
             if (!Array.isArray(body.toolAllow)) {
               sendJson(res, 400, { error: 'toolAllow must be an array' })
               return
             }
-            patch.toolAllow = sanitizeToolAllow(body.toolAllow)
+            if (body.toolAllow.some(entry => typeof entry !== 'string')) {
+              sendJson(res, 400, { error: 'toolAllow entries must be strings' })
+              return
+            }
+            const cleaned = sanitizeToolAllow(body.toolAllow)
+            if (body.toolAllow.length > 0 && cleaned.length === 0) {
+              sendJson(res, 400, { error: 'toolAllow must contain at least one non-empty tool name' })
+              return
+            }
+            patch.toolAllow = cleaned
           }
           if (body?.cli !== undefined) {
             if (body.cli === null || typeof body.cli !== 'object' || Array.isArray(body.cli) || typeof body.cli.enabled !== 'boolean') {
@@ -483,7 +542,16 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
           }
           const next = await store.write(patch)
           if (nextThrottle !== undefined && throttle !== undefined) throttle.setLimits(nextThrottle)
-          sendJson(res, 200, { settings: next.ui, throttle: next.throttle, toolAllow: next.toolAllow ?? [], cli: cliSettingsView(next.cli), restartRequired: nextPort !== port })
+          sendJson(res, 200, {
+            settings: next.ui,
+            throttle: next.throttle,
+            toolAllow: next.toolAllow ?? [],
+            cli: cliSettingsView(next.cli),
+            // Only a changed persisted preference asks for a restart; a runtime
+            // port fallback (stored 8791, listening elsewhere) must not make
+            // every unrelated save look like a port change.
+            restartRequired: wanted !== undefined && wanted !== current.port,
+          })
           return
         }
         sendJson(res, 404, { error: `unknown route ${route}` })
@@ -523,11 +591,21 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
   })
 
   const wanted = Number.isInteger(preferredPort) ? preferredPort : 0
+  let autoPort = wanted === 0
   try {
     await listen(wanted)
   } catch (error) {
     if (error?.code !== 'EADDRINUSE' && error?.code !== 'EACCES') throw error
     await listen(0)
+    autoPort = true
+  }
+  if (autoPort) {
+    for (let attempt = 0; attempt < 8 && BROWSER_BLOCKED_PORTS.has(server.address().port); attempt += 1) {
+      // A blocked port makes the loopback page and fetch clients unreachable:
+      // ask the OS for another ephemeral port instead of serving on it.
+      await new Promise((resolve) => server.close(resolve))
+      await listen(0)
+    }
   }
   port = server.address().port
 
@@ -547,8 +625,18 @@ export async function startUiServer({ store, state, catalog, models, preferredPo
       })),
     }
     try {
-      await mkdir(dirname(dispatchRuntimeFile), { recursive: true })
-      await writeFile(dispatchRuntimeFile, JSON.stringify(record, null, 2), 'utf8')
+      // The file carries the loopback API token: request owner-only modes for
+      // a new directory (0700) and the temp file (0600), and publish it by
+      // atomic rename so a reader never sees a half-written record.
+      await mkdir(dirname(dispatchRuntimeFile), { recursive: true, mode: 0o700 })
+      const temporary = `${dispatchRuntimeFile}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
+      try {
+        await writeFile(temporary, JSON.stringify(record, null, 2), { encoding: 'utf8', mode: 0o600 })
+        await rename(temporary, dispatchRuntimeFile)
+      } catch (writeError) {
+        await rm(temporary, { force: true }).catch(() => {})
+        throw writeError
+      }
     } catch (error) {
       console.error('[dsh-dispatch] dispatch bridge runtime file not written:', error)
     }

@@ -229,6 +229,48 @@ test('notifications/cancelled aborts the in-flight call and the server keeps ser
   })
 })
 
+test('malformed JSON-RPC requests get Invalid Request or Invalid params errors instead of silence', async () => {
+  await withBridge({ runtime: { url: 'http://127.0.0.1:1/', token: 't', tools: [] } }, async ({ client }) => {
+    client.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1 })}\n`)
+    client.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 123 })}\n`)
+    client.child.stdin.write(`${JSON.stringify([{ jsonrpc: '2.0', id: 3, method: 'ping' }])}\n`)
+    client.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 5, arguments: {} } })}\n`)
+    client.child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'dispatch_model', arguments: 'x' } })}\n`)
+    await new Promise(resolve => setTimeout(resolve, 200))
+    const byId = id => client.received.find(message => message.id === id)
+    assert.equal(byId(1)?.error?.code, -32600)
+    assert.equal(byId(2)?.error?.code, -32600)
+    assert.equal(byId(4)?.error?.code, -32602)
+    assert.equal(byId(5)?.error?.code, -32602)
+    assert.ok(client.received.some(message => message.id === null && message.error?.code === -32600), 'batch arrays get Invalid Request with a null id')
+  })
+})
+
+test('a tools/call still queued when stdin closes never starts a backend call', async () => {
+  await withStubPlugin(async ({ runtime, requests }) => {
+    await withBridge({ runtime }, async ({ client }) => {
+      const exited = new Promise(resolve => client.child.once('exit', () => resolve(true)))
+      client.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'dispatch_slow', arguments: {} } }))
+      client.child.stdin.end()
+      const result = await Promise.race([exited, new Promise(resolve => setTimeout(() => resolve('timeout'), 1500))])
+      assert.equal(result, true, 'the bridge must exit promptly after stdin EOF')
+      assert.equal(requests.length, 0, 'a queued call must not start after stdin closes')
+    })
+  })
+})
+
+test('a transient half-written discovery file is retried once', async () => {
+  await withStubPlugin(async ({ runtime }) => {
+    await withBridge({ runtime: { url: 'http://127.0.0.1:1/', token: 't', tools: [] } }, async ({ client, runtimeFile }) => {
+      await writeFile(runtimeFile, '{ broken', 'utf8')
+      const pending = client.request(1, 'tools/list', {})
+      setTimeout(() => { void writeFile(runtimeFile, JSON.stringify(runtime), 'utf8') }, 5)
+      const response = await pending
+      assert.deepEqual(response.result.tools.map(tool => tool.name), ['dispatch_model', 'dispatch_permissions'])
+    })
+  })
+})
+
 test('unknown methods get a JSON-RPC method-not-found error and bad JSON gets a parse error', async () => {
   await withBridge({ runtime: { url: 'http://127.0.0.1:1/', token: 't', tools: [] } }, async ({ client }) => {
     const unknown = await client.request(1, 'resources/list', {})

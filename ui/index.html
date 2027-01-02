@@ -1824,7 +1824,7 @@
       <div>
         <span class="eyebrow">TOOL LIBRARY</span>
         <h2>工具库</h2>
-        <p>只读查看当前会话可用的工具、参数与调用示例</p>
+        <p>只读参考：常用工具的参数与调用示例（固定清单）</p>
       </div>
       <div class="page-head-note"><span class="live-dot"></span>只读参考，不会改动配置</div>
     </div>
@@ -1832,7 +1832,7 @@
       <article class="stat-card">
         <div class="stat-top"><span class="stat-label">工具总数</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-tools"></use></svg></span></div>
         <strong class="stat-value" id="stat-tools-total">—</strong>
-        <span class="stat-sub">当前宿主提供的工具</span>
+        <span class="stat-sub">参考清单中的工具</span>
       </article>
       <article class="stat-card">
         <div class="stat-top"><span class="stat-label">分组</span><span class="stat-ico"><svg class="icon" aria-hidden="true"><use href="#i-grid"></use></svg></span></div>
@@ -3066,6 +3066,38 @@ function rolesUnsaved() {
   return JSON.stringify(state.roles) !== JSON.stringify(state.savedRoles)
 }
 
+/** True when the open model-note editor holds text different from the stored note. */
+function noteDraftUnsaved() {
+  if (state.noteEditing === null || state.noteEditing === undefined) return false
+  const stored = state.notes?.[state.noteEditing] ?? ''
+  const draft = state.noteDraft !== null && state.noteDraft !== undefined && state.noteDraft.model === state.noteEditing
+    ? state.noteDraft.text
+    : stored
+  return draft !== stored
+}
+
+/** True when an open role editor holds edits not yet applied to the role table. */
+function roleEditorUnsaved() {
+  const draft = state.roleEditing
+  if (draft === null || draft === undefined) return false
+  if (draft.index === null) {
+    return draft.name.trim() !== '' || draft.duty.trim() !== '' || draft.prompt.trim() !== ''
+      || draft.provider !== '' || draft.model !== ''
+  }
+  const original = state.roles[draft.index]
+  if (original === undefined) return false
+  return draft.name !== (original.name ?? '')
+    || draft.duty !== (original.duty ?? '')
+    || draft.prompt !== (original.prompt ?? '')
+    || draft.provider !== original.provider
+    || draft.model !== original.model
+}
+
+/** Any edit a refresh or page close would drop without a warning. */
+function hasUnsavedWork() {
+  return state.dirty || noteDraftUnsaved() || roleEditorUnsaved()
+}
+
 function rolePairKey(provider, model) {
   return JSON.stringify([provider, model])
 }
@@ -3133,10 +3165,7 @@ function buildRoleRow(role, index) {
   remove.textContent = '删除'
   remove.addEventListener('click', () => {
     if (!confirm(`删除角色「${role.name}」？`)) return
-    state.roles.splice(index, 1)
-    if (state.roleEditing !== null && state.roleEditing.index === index) state.roleEditing = null
-    markDirty()
-    renderRoles()
+    removeRoleAt(index)
   })
 
   actions.append(edit, remove)
@@ -3256,6 +3285,20 @@ function buildRoleEditor() {
 
   box.append(nameLabel, pairLabel, dutyLabel, promptLabel, actions)
   return box
+}
+
+/** Delete one role and keep an open editor pointed at the same role. */
+function removeRoleAt(index) {
+  state.roles.splice(index, 1)
+  const editing = state.roleEditing
+  if (editing !== null && editing !== undefined) {
+    if (editing.index === index) state.roleEditing = null
+    else if (Number.isInteger(editing.index) && editing.index > index) {
+      state.roleEditing = { ...editing, index: editing.index - 1 }
+    }
+  }
+  markDirty()
+  renderRoles()
 }
 
 function renderRoles() {
@@ -3975,8 +4018,10 @@ function queuePoolWrite(task) {
 
 async function setModelEnabled(route, model, enabled) {
   return queuePoolWrite(async () => {
-    const pool = JSON.parse(JSON.stringify(state.pool))
-    const snapshot = JSON.stringify(state.pool)
+    const savedBefore = JSON.stringify(state.savedPool)
+    const pool = JSON.parse(JSON.stringify(state.savedPool))
+    const draftBefore = JSON.stringify(state.pool)
+    const draftWasClean = draftBefore === savedBefore
     const key = `${route.provider}/${model.id}`
     const existing = pool.find((entry) => `${entry.provider}/${entry.model}` === key)
     if (enabled) {
@@ -3987,15 +4032,14 @@ async function setModelEnabled(route, model, enabled) {
     }
     try {
       const data = await api('/api/pool', { method: 'PUT', body: JSON.stringify({ entries: pool }) })
-      if (JSON.stringify(state.pool) !== snapshot) {
-        toast('保存期间号池又有改动，已保留本地改动；请点「刷新」确认', true)
-        await loadModels()
-        renderPool()
-        return
+      // The model page toggles the SAVED pool: never commit an unrelated unsaved
+      // pool-tab draft along with it. Keep that draft as the user left it, and
+      // only adopt the server answer when the draft was in sync before.
+      state.savedPool = JSON.parse(JSON.stringify(data.pool ?? pool))
+      if (draftWasClean && JSON.stringify(state.pool) === draftBefore) {
+        state.pool = JSON.parse(JSON.stringify(state.savedPool))
       }
-      state.pool = data.pool
-      state.savedPool = JSON.parse(JSON.stringify(state.pool))
-      state.dirty = settingsUnsaved() || rolesUnsaved()
+      state.dirty = JSON.stringify(state.pool) !== JSON.stringify(state.savedPool) || settingsUnsaved() || rolesUnsaved()
       const reloaded = await loadModels()
       renderPool()
       const message = enabled ? '已加入号池并启用' : '已停用'
@@ -4192,12 +4236,12 @@ $('tool-filter').addEventListener('input', (event) => {
   renderTools()
 })
 $('refresh').addEventListener('click', () => {
-  if (state.dirty && !confirm('有未保存的改动，刷新会丢弃，继续？')) return
+  if (hasUnsavedWork() && !confirm('有未保存的改动，刷新会丢弃，继续？')) return
   load()
 })
 
 window.addEventListener('beforeunload', (event) => {
-  if (!state.dirty) return
+  if (!hasUnsavedWork()) return
   event.preventDefault()
   event.returnValue = ''
 })
@@ -4234,6 +4278,7 @@ $('revert').addEventListener('click', () => {
     refreshChrome()
     return
   }
+  if (noteDraftUnsaved() && !confirm('介绍草稿尚未保存，还原会丢弃它，继续？')) return
   state.pool = JSON.parse(JSON.stringify(state.savedPool))
   state.dirty = settingsUnsaved() || rolesUnsaved()
   state.editing = null

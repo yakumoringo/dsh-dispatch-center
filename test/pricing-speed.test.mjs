@@ -241,6 +241,52 @@ test('two parallel speed tests of the same model are serialized', async () => {
   })
 })
 
+test('pricing and speed-test refuse a non-string provider instead of fanning out or picking a station', async () => {
+  await withServer(async ({ store, call }) => {
+    for (const provider of [123, ['p1'], null, { x: 1 }]) {
+      const pricing = await call('/api/pricing', {
+        method: 'PUT',
+        body: JSON.stringify({ provider, model: 'model-a', stars: 3 }),
+      })
+      assert.equal(pricing.status, 400, `provider=${JSON.stringify(provider)} must be refused for pricing`)
+      await pricing.json()
+      const speed = await call('/api/speed-test', {
+        method: 'POST',
+        body: JSON.stringify({ provider, model: 'model-a' }),
+      })
+      assert.equal(speed.status, 400, `provider=${JSON.stringify(provider)} must be refused for speed-test`)
+      await speed.json()
+    }
+    assert.deepEqual(store.data.pricing, {})
+    assert.deepEqual(store.data.speed, {})
+  }, {
+    speedTest: async () => ({ ms: 100, provider: 'p1' }),
+  })
+})
+
+test('a speed sample that fails to persist leaves the previous valid sample in place', async () => {
+  await withServer(async ({ store, call }) => {
+    const previous = { ms: 123, at: '2026-12-09T00:00:00.000Z' }
+    store.data.speed = { 'p2/model-a': previous }
+    const originalUpdate = store.updateSpeed
+    let nullCalls = 0
+    store.updateSpeed = async (target, record) => {
+      if (record === null) nullCalls += 1
+      if (record !== null) throw new Error('disk full')
+      return originalUpdate(target, record)
+    }
+    const response = await call('/api/speed-test', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'p2', model: 'model-a' }),
+    })
+    assert.equal(response.status, 500)
+    assert.equal(nullCalls, 0, 'a persistence failure must not trigger the measurement-failure cleanup')
+    assert.deepEqual(store.data.speed, { 'p2/model-a': previous })
+  }, {
+    speedTest: async () => ({ ms: 240, provider: 'p2' }),
+  })
+})
+
 test('sanitizeSpeed resolves a legacy row to the station it measured', () => {
   const pool = [{ provider: 'p1', model: 'model-a' }, { provider: 'p2', model: 'model-a' }]
   // The row names p2, so only p2 gets it — not the sibling it never touched.

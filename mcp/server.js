@@ -32,6 +32,8 @@ class BridgeError extends Error {}
 
 /** Requests currently running: JSON-RPC id -> AbortController for cancellation. */
 const inflight = new Map()
+/** Set when the client closed stdin: queued handlers must not start new calls. */
+let closing = false
 
 function send(message) {
   process.stdout.write(`${JSON.stringify(message)}\n`)
@@ -50,7 +52,7 @@ function toolResult(text, isError = false) {
 }
 
 /** Read and shape-check the plugin's discovery file on every call; it is small. */
-async function readRuntime() {
+async function readRuntimeOnce() {
   const file = runtimePath()
   let raw
   try {
@@ -71,6 +73,21 @@ async function readRuntime() {
     throw new BridgeError(`dsh-dispatch bridge unavailable: discovery file ${file} is missing url/token. Restart DSH so the plugin rewrites it.`)
   }
   return record
+}
+
+async function readRuntime() {
+  try {
+    return await readRuntimeOnce()
+  } catch (firstError) {
+    // The plugin now replaces the file atomically; one short retry still
+    // absorbs catching a reload between unlink and publish.
+    await new Promise(resolve => setTimeout(resolve, 25))
+    try {
+      return await readRuntimeOnce()
+    } catch {
+      throw firstError
+    }
+  }
 }
 
 /**
@@ -137,6 +154,7 @@ async function listTools() {
 }
 
 async function runToolCall(id, params) {
+  if (closing) return
   const name = typeof params?.name === 'string' ? params.name : ''
   const rawArgs = params?.arguments
   const args = rawArgs !== null && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {}
@@ -160,10 +178,14 @@ async function runToolCall(id, params) {
 }
 
 async function handleMessage(message) {
-  if (message === null || typeof message !== 'object' || Array.isArray(message)) return
+  if (closing) return
+  const isObject = message !== null && typeof message === 'object' && !Array.isArray(message)
+  const isRequest = isObject && Object.hasOwn(message, 'id') && message.id !== undefined
+  if (!isObject || typeof message.method !== 'string' || message.method === '') {
+    send({ jsonrpc: '2.0', id: isRequest ? message.id : null, error: { code: -32600, message: 'Invalid Request' } })
+    return
+  }
   const method = message.method
-  if (typeof method !== 'string') return
-  const isRequest = Object.hasOwn(message, 'id') && message.id !== undefined
   if (method === 'notifications/cancelled') {
     const controller = inflight.get(message.params?.requestId)
     if (controller !== undefined) controller.abort(new Error('cancelled by client'))
@@ -195,6 +217,15 @@ async function handleMessage(message) {
     return
   }
   if (method === 'tools/call') {
+    if (typeof params?.name !== 'string' || params.name.trim() === '') {
+      replyError(id, -32602, 'Invalid params: name must be a non-empty string')
+      return
+    }
+    const rawArguments = params?.arguments
+    if (rawArguments !== undefined && (rawArguments === null || typeof rawArguments !== 'object' || Array.isArray(rawArguments))) {
+      replyError(id, -32602, 'Invalid params: arguments must be an object')
+      return
+    }
     await runToolCall(id, params)
     return
   }
@@ -221,6 +252,7 @@ lines.on('line', (line) => {
   void handle.finally(() => { pending.delete(handle) })
 })
 lines.on('close', () => {
+  closing = true
   for (const controller of inflight.values()) controller.abort(new Error('client closed the connection'))
   // Wait for the aborted handlers to settle so no late frame is lost.
   void Promise.allSettled([...pending]).then(() => process.exit(0))

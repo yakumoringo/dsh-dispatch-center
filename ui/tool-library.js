@@ -368,6 +368,13 @@ export const TOOL_LIBRARY = [
         example: 'dispatch_ui_status({})',
         notes: '服务只监听回环，换了端口以它为准。',
       },
+      {
+        name: 'dispatch_open_ui',
+        summary: '在默认浏览器里打开号池 WebUI。',
+        args: '无',
+        example: 'dispatch_open_ui({})',
+        notes: '返回是否已打开与页面 URL；无界面模式下会报不可用。',
+      },
     ],
   },
   {
